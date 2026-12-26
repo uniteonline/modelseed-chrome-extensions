@@ -1,0 +1,5 @@
+{
+  "extName": { "message": "AI Study Tutor — Quiz, Math & Screenshot Explainer (Modelseed)" },
+  "extDescription": { "message": "Step-by-step AI explanations for study quizzes, math problems, and screen captures right in Chrome side panel with selectable reasoning & vision models." },
+  "actionTitle": { "message": "Open AI Study Tutor (Alt+S)" }
+}

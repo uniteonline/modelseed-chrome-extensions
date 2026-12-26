@@ -27,10 +27,12 @@ const STORE_DIR = join(DIST_DIR, 'store');
 const OFFLINE_DIR = join(DIST_DIR, 'offline');
 
 const EXTENSIONS = [
-  { slug: 'hh-letter-ai', titleRu: 'ИИ-письмо для hh.ru', shortcut: 'Alt+H' },
-  { slug: 'wb-ozon-reviews-ai', titleRu: 'WB & Ozon · ИИ-анализ отзывов и карточек', shortcut: 'Alt+W' },
-  { slug: 'ru-leads-csv', titleRu: 'Экспорт Авито, 2ГИС и Яндекс Карт → CSV', shortcut: 'Alt+L' },
+  { slug: 'hh-letter-ai', titleRu: 'Отклик ИИ для hh.ru', shortcut: 'Alt+H' },
+  { slug: 'wb-ozon-reviews-ai', titleRu: 'WB & Ozon · ИИ-разбор отзывов и карточек', shortcut: 'Alt+W' },
+  { slug: 'ru-leads-csv', titleRu: 'Лиды и ИИ-анализ (Авито / 2ГИС / Карты → CSV)', shortcut: 'Alt+L' },
   { slug: 'modelseed-ai-browser', titleRu: 'Modelseed AI — ИИ-ассистент и агент в браузере', shortcut: 'Alt+M' },
+  { slug: 'ru-study-ai', titleRu: 'ИИ-репетитор — разбор тестов, задач и скриншотов', shortcut: 'Alt+S' },
+  { slug: 'ru-translate-ai', titleRu: 'ИИ-переводчик страниц и пересказ YouTube', shortcut: 'Alt+T' },
 ];
 
 // --- Pure Node POSIX ZIP builder ---
@@ -215,4 +217,4 @@ for (const ext of EXTENSIONS) {
 }
 
 writeFileSync(join(DIST_DIR, 'SHA256SUMS.txt'), `${checksums.join('\n')}\n`, 'utf8');
-console.log(`\nBuilt ${EXTENSIONS.length} extensions -> 8 release ZIPs + SHA256SUMS.txt in ${relative(ROOT, DIST_DIR) || 'dist'}/`);
+console.log(`\nBuilt ${EXTENSIONS.length} extensions -> ${EXTENSIONS.length * 2} release ZIPs + SHA256SUMS.txt in ${relative(ROOT, DIST_DIR) || 'dist'}/`);

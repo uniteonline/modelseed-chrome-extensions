@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   model: 'DeepSeek-V4.1-Flash-1214',
   accountName: '',
   accountEmail: '',
+  theme: 'dark', // 'dark' | 'light'
   privacyMode: 'strict', // 'strict' | 'paranoid'
   extraBlockedDomains: '',
   agentAutoSafe: true,

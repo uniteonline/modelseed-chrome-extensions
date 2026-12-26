@@ -3,98 +3,116 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Лиды и ИИ-анализ (Авито / 2ГИС / Карты) · Modelseed</title>
+  <title>Лиды и ИИ · CSV · Modelseed</title>
   <link rel="stylesheet" href="../core/ui-base.css" />
-  <style>
-    :root {
-      --accent: #f59e0b;
-      --accent-2: #fbbf24;
-      --accent-soft: rgba(245, 158, 11, 0.16);
-    }
-    .btn.primary, .tab-btn.active { color: #161005; }
-  </style>
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
         <img src="../icons/icon32.png" alt="RU Leads AI" />
-        <span class="brand-title">Лиды и ИИ · CSV</span>
+        <span class="brand-title">Лиды и ИИ</span>
       </div>
       <div class="topbar-actions">
-        <a id="balance-pill" class="pill hidden" target="_blank" rel="noopener noreferrer"></a>
-        <a id="btn-topup" class="topup-pill" target="_blank" rel="noopener noreferrer">+ Пополнить</a>
-        <button id="btn-settings" class="icon-btn" type="button" title="Настройки аккаунта и API">⚙️</button>
+        <a id="balance-pill" class="balance-chip hidden" target="_blank" rel="noopener noreferrer"></a>
+        <a id="btn-topup" class="topup-pill" target="_blank" rel="noopener noreferrer">
+          <i data-icon="plus" data-size="11"></i><span>Пополнить</span>
+        </a>
+        <button id="btn-settings" class="icon-btn" type="button" title="Настройки">
+          <i data-icon="settings" data-size="15"></i>
+        </button>
       </div>
     </header>
 
-    <div class="status-bar">
-      <span id="tab-status" class="status-host">Откройте Авито, 2ГИС или Яндекс Карты…</span>
-      <span id="source-badge" class="pill">Готов</span>
+    <div class="context-bar">
+      <div class="context-left">
+        <span id="context-dot" class="context-dot"></span>
+        <span id="tab-status" class="status-host">Откройте Авито, 2ГИС или Яндекс Карты…</span>
+      </div>
+      <div class="context-right">
+        <span id="source-badge" class="badge">Готов</span>
+      </div>
     </div>
 
     <main class="main-scroll">
       <div id="auth-toast" class="toast-bar hidden"></div>
       <div id="auth-card"></div>
 
-      <div class="card stack">
+      <section class="surface stack">
         <div class="row between">
-          <span class="section-title" style="margin:0;">1. Сбор таблицы и экспорт CSV</span>
-          <span id="count-pill" class="pill ok">0 строк</span>
+          <span class="eyebrow">1. Сбор таблицы и экспорт CSV</span>
+          <span id="count-pill" class="badge ok tabular">0 строк</span>
         </div>
         <div class="row">
-          <button id="btn-collect" class="btn primary block" type="button">➕ Собрать с текущей страницы</button>
-          <button id="btn-clear" class="btn sm" type="button" title="Очистить собранную таблицу">🗑️</button>
+          <button id="btn-collect" class="btn primary block" type="button">
+            <i data-icon="plus" data-size="14"></i><span>Собрать с текущей страницы</span>
+          </button>
+          <button id="btn-clear" class="icon-btn" style="width:36px;height:36px;border:1px solid var(--line);" type="button" title="Очистить таблицу">
+            <i data-icon="trash" data-size="14"></i>
+          </button>
         </div>
+        <input id="filter-input" class="input" placeholder="Фильтр по названию, городу, рубрике или цене…" />
         <div class="row">
-          <input id="filter-input" class="input" placeholder="Фильтр по названию, городу, рубрике или цене…" />
+          <button id="btn-export-csv" class="btn sm block" type="button" disabled>
+            <i data-icon="download" data-size="13"></i><span>Скачать Excel CSV (UTF-8)</span>
+          </button>
+          <button id="btn-copy-tsv" class="btn sm" type="button" disabled title="Копировать для Google Sheets / Excel">
+            <i data-icon="copy" data-size="13"></i>
+          </button>
         </div>
-        <div class="row">
-          <button id="btn-export-csv" class="btn block" type="button" disabled>📥 Скачать CSV (Excel UTF-8)</button>
-          <button id="btn-copy-tsv" class="btn sm" type="button" disabled title="Копировать таблицу для Google Sheets / Excel">📋</button>
-        </div>
-        <div id="collect-note" class="meta-note">Откройте выдачу Авито, 2ГИС, Яндекс Карт или маркетплейса и нажмите «Собрать» — дубли удаляются автоматически.</div>
-      </div>
+        <div id="collect-note" class="meta-note">Откройте выдачу Авито, 2ГИС или Яндекс Карт и нажмите «Собрать» — дубли удаляются автоматически.</div>
+      </section>
 
-      <div id="table-card" class="card stack hidden">
+      <section id="table-card" class="surface stack-sm hidden">
         <div class="row between">
-          <span class="section-title" style="margin:0;">Предпросмотр таблицы</span>
-          <span id="visible-count" class="meta-note"></span>
+          <span class="eyebrow">Таблица</span>
+          <span id="visible-count" class="meta-note tabular"></span>
         </div>
         <div class="table-wrap">
           <table id="preview-table" class="data-table"></table>
         </div>
-      </div>
+      </section>
 
-      <div class="card stack">
+      <section class="surface stack">
         <div class="row between">
-          <span class="section-title" style="margin:0;">2. ✨ ИИ-анализ лидов и цен</span>
-          <span id="ai-cost-pill" class="pill ok hidden"></span>
+          <span class="eyebrow">2. ИИ-анализ лидов и цен</span>
+          <span id="ai-cost-pill" class="badge ok tabular hidden"></span>
         </div>
 
-        <div class="model-strip">
-          <label for="model-select" class="model-strip-label">🤖 Модель</label>
-          <select id="model-select" class="select"></select>
-        </div>
+        <div id="model-picker"></div>
 
         <div class="row wrap">
-          <button id="btn-ai-deals" class="chip" type="button" disabled>💰 Лучшие цены / сделки</button>
-          <button id="btn-ai-leads" class="chip" type="button" disabled>🎯 Скоринг B2B-лидов</button>
-          <button id="btn-ai-offer" class="chip" type="button" disabled>✉️ Оффер для касания</button>
-          <button id="btn-ai-stop" class="btn danger sm hidden" type="button">Стоп</button>
+          <button id="btn-ai-deals" class="chip" type="button" disabled>
+            <i data-icon="sparkles" data-size="13"></i><span>Лучшие цены</span>
+          </button>
+          <button id="btn-ai-leads" class="chip" type="button" disabled>
+            <i data-icon="table" data-size="13"></i><span>Скоринг B2B-лидов</span>
+          </button>
+          <button id="btn-ai-offer" class="chip" type="button" disabled>
+            <i data-icon="pen" data-size="13"></i><span>Оффер для касания</span>
+          </button>
+          <button id="btn-ai-stop" class="btn danger xs hidden" type="button">
+            <i data-icon="stop" data-size="12"></i><span>Стоп</span>
+          </button>
         </div>
 
         <div class="row">
-          <input id="ai-custom-input" class="input" placeholder="Свой ИИ-запрос по таблице (напр. отбери с рейтингом ≥ 4.7)…" />
-          <button id="btn-ai-custom" class="btn primary sm" type="button" disabled>➤</button>
+          <input id="ai-custom-input" class="input" placeholder="Свой запрос по таблице (напр. рейтинг ≥ 4.8 с телефоном)…" />
+          <button id="btn-ai-custom" class="send-circle" type="button" disabled title="Запустить ИИ">
+            <i data-icon="send" data-size="15"></i>
+          </button>
         </div>
 
         <div id="ai-box" class="output-box hidden"></div>
-      </div>
+      </section>
     </main>
 
-    <footer class="footer-link">
-      🛡️ 152-ФЗ активна · <a href="https://console.modelseed.dev/wallet?utm_source=chrome_ext&utm_medium=footer&utm_campaign=ru-leads-csv" target="_blank" rel="noopener noreferrer">Modelseed · Пополнить баланс (СБП / USDT)</a>
+    <footer class="footer-bar">
+      <span class="row" style="gap:5px;"><i data-icon="shield" data-size="12"></i><span>152-ФЗ защита</span></span>
+      <div class="row" style="gap:6px;">
+        <a href="https://console.modelseed.dev/wallet?utm_source=chrome_ext&utm_medium=footer&utm_campaign=ru-leads-csv" target="_blank" rel="noopener noreferrer">Modelseed · СБП</a>
+        <button id="btn-theme" class="icon-btn" style="width:22px;height:22px;" type="button" title="Сменить тему"></button>
+      </div>
     </footer>
   </div>
   <div id="settings-root"></div>

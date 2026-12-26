@@ -26,7 +26,14 @@ import {
 } from '../packages/core/auth-flow.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const EXT_SLUGS = ['hh-letter-ai', 'wb-ozon-reviews-ai', 'ru-leads-csv', 'modelseed-ai-browser'];
+const EXT_SLUGS = [
+  'hh-letter-ai',
+  'wb-ozon-reviews-ai',
+  'ru-leads-csv',
+  'modelseed-ai-browser',
+  'ru-study-ai',
+  'ru-translate-ai',
+];
 
 test('152-FZ privacy shield blocks Russian banks, gov, 1C, seller consoles & subdomains', () => {
   assert.ok(STRICT_BLOCKED_DOMAINS.length >= 55);
@@ -150,12 +157,12 @@ test('SSE parser, cost estimator, balance loader & streaming fallback work clean
   assert.match(humanizeApiError(Object.assign(new Error('quota'), { status: 402 })), /СБП/);
 });
 
-test('all 4 extensions satisfy Chrome Web Store MV3, minimal permissions & zero-innerHTML security', () => {
+test('all 6 extensions satisfy Chrome Web Store MV3, minimal permissions, Obsidian UI & zero-innerHTML security', () => {
   for (const slug of EXT_SLUGS) {
     const dir = join(ROOT, 'extensions', slug);
     const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
     assert.equal(manifest.manifest_version, 3, `${slug} must use MV3`);
-    assert.equal(manifest.version, '0.2.0', `${slug} must be v0.2.0`);
+    assert.equal(manifest.version, '0.3.0', `${slug} must be v0.3.0`);
     assert.ok(!manifest.host_permissions.includes('<all_urls>'), `${slug} must not request <all_urls>`);
     assert.ok(manifest.host_permissions.includes('https://console.modelseed.dev/*'), `${slug} must allow console.modelseed.dev for OAuth`);
     assert.ok(manifest.host_permissions.includes('https://ruapi.modelseed.dev/*'), `${slug} must allow ruapi.modelseed.dev`);
@@ -163,15 +170,13 @@ test('all 4 extensions satisfy Chrome Web Store MV3, minimal permissions & zero-
     assert.ok(manifest.permissions.includes('sidePanel'), `${slug} must use sidePanel`);
     assert.equal(manifest.content_security_policy.extension_pages, "script-src 'self'; object-src 'self';");
 
-    // Verify all 4 extensions have Auth Card, Balance Pill, Top-Up Link, and Main-Screen Model Selector
+    // Verify all 6 extensions have Auth Card, Balance Pill, Top-Up Link, Theme Toggle, and Floating Glass Model Picker
     const html = readFileSync(join(dir, 'sidepanel', 'index.html'), 'utf8');
     assert.ok(html.includes('id="auth-card"'), `${slug} missing 1-click Google/Yandex auth card`);
     assert.ok(html.includes('id="balance-pill"'), `${slug} missing balance pill`);
     assert.ok(html.includes('id="btn-topup"'), `${slug} missing direct external top-up button`);
-    assert.ok(
-      html.includes('id="model-select"') || html.includes('id="quick-model"'),
-      `${slug} missing main-screen model selector`
-    );
+    assert.ok(html.includes('id="btn-theme"'), `${slug} missing theme toggle button`);
+    assert.ok(html.includes('id="model-picker"'), `${slug} missing custom glass model picker`);
 
     for (const icon of Object.values(manifest.icons)) {
       assert.ok(existsSync(join(dir, icon)), `${slug} missing ${icon}`);

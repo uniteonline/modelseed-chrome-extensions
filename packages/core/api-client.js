@@ -27,13 +27,13 @@ export const PROVIDER_PRESETS = Object.freeze({
 });
 
 export const CURATED_MODELS = Object.freeze([
-  { id: 'DeepSeek-V4.1-Flash-1214', name: 'DeepSeek V4.1 Flash', tag: '⚡ Супердёшево', inRubPer1M: 6.8, outRubPer1M: 27.1 },
-  { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', tag: '⚡ Баланс', inRubPer1M: 5.3, outRubPer1M: 26.5 },
-  { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', tag: '✍️ Топ тексты', inRubPer1M: 48.1, outRubPer1M: 240.5 },
-  { id: 'claude-opus-5-6-kiro', name: 'Claude Opus 5.6 [Kiro]', tag: '👑 Флагман −80%', inRubPer1M: 56.7, outRubPer1M: 283.7 },
-  { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', tag: '🧠 Глубокий анализ', inRubPer1M: 19.2, outRubPer1M: 96.2 },
-  { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', tag: '📄 Длинный контекст', inRubPer1M: 44.9, outRubPer1M: 224.5 },
-  { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro', tag: '🧠 Логика', inRubPer1M: 33.9, outRubPer1M: 101.6 },
+  { id: 'DeepSeek-V4.1-Flash-1214', name: 'DeepSeek V4.1 Flash', tag: 'Быстрый · эконом', priceShort: '6,8 ₽', vision: false, inRubPer1M: 6.8, outRubPer1M: 27.1 },
+  { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', tag: 'Универсальный баланс', priceShort: '5,3 ₽', vision: true, inRubPer1M: 5.3, outRubPer1M: 26.5 },
+  { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', tag: 'Лучшие тексты и код', priceShort: '48 ₽', vision: true, inRubPer1M: 48.1, outRubPer1M: 240.5 },
+  { id: 'claude-opus-5-6-kiro', name: 'Claude Opus 5.6 [Kiro]', tag: 'Флагман −80%', priceShort: '57 ₽', vision: true, inRubPer1M: 56.7, outRubPer1M: 283.7 },
+  { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', tag: 'Глубокий анализ · Vision', priceShort: '19 ₽', vision: true, inRubPer1M: 19.2, outRubPer1M: 96.2 },
+  { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', tag: 'Vision · 1M контекст', priceShort: '45 ₽', vision: true, inRubPer1M: 44.9, outRubPer1M: 224.5 },
+  { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro', tag: 'Сложная логика', priceShort: '34 ₽', vision: false, inRubPer1M: 33.9, outRubPer1M: 101.6 },
 ]);
 
 export function normalizeBaseUrl(raw) {

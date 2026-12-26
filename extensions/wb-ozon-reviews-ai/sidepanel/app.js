@@ -1,25 +1,27 @@
 import { checkUrlPrivacy } from '../core/privacy-152fz.js';
-import {
-  estimateCostRub,
-  formatRubCost,
-  streamChatCompletion,
-} from '../core/api-client.js';
+import { estimateCostRub, formatRubCost, streamChatCompletion } from '../core/api-client.js';
 import { getActiveTab, loadSettings } from '../core/chrome-helpers.js';
+import { hydrateIcons, svgIcon } from '../core/icons.js';
 import { renderMarkdownSafe } from '../core/markdown.js';
 import {
-  bindModelSelect,
+  applyTheme,
   createBalanceController,
   isAuthConnected,
   mountAuthCard,
+  mountModelPicker,
+  mountThemeToggle,
   renderErrorBox,
 } from '../core/modelseed-ui.js';
 import { mountSettingsDrawer } from '../core/settings-drawer.js';
+
+hydrateIcons();
 
 const $ = (id) => document.getElementById(id);
 const EXT_SLUG = 'wb-ozon-reviews-ai';
 
 let settings = await loadSettings({ model: 'DeepSeek-V4.1-Flash-1214' });
-let mode = 'buyer'; // 'buyer' | 'seller'
+applyTheme(settings.theme);
+let mode = 'buyer';
 let abortCtrl = null;
 let cachedProduct = null;
 let lastOutput = '';
@@ -69,7 +71,8 @@ function injectedReadMarketplaceProduct() {
 
 function showToast(text) {
   const el = $('auth-toast');
-  el.textContent = text;
+  el.textContent = '';
+  el.append(svgIcon('check', 14), document.createTextNode(text));
   el.classList.remove('hidden');
   setTimeout(() => el.classList.add('hidden'), 4500);
 }
@@ -78,13 +81,15 @@ function setMode(next) {
   mode = next;
   $('mode-buyer').classList.toggle('active', mode === 'buyer');
   $('mode-seller').classList.toggle('active', mode === 'seller');
-  $('btn-analyze').textContent =
+  $('btn-analyze-label').textContent =
     mode === 'buyer'
-      ? '📊 Разобрать плюсы, минусы и брак'
-      : '📦 Извлечь боли 1–3★ и улучшить SEO карточки';
+      ? 'Разобрать отзывы и брак'
+      : 'Извлечь боли 1–3★ и SEO карточки';
 }
 $('mode-buyer').addEventListener('click', () => setMode('buyer'));
 $('mode-seller').addEventListener('click', () => setMode('seller'));
+
+const themeCtrl = mountThemeToggle($('btn-theme'), () => settings, (t) => { settings.theme = t; });
 
 const balanceCtrl = createBalanceController({
   balanceEl: $('balance-pill'),
@@ -93,19 +98,21 @@ const balanceCtrl = createBalanceController({
   getSettings: () => settings,
 });
 
-const modelCtrl = bindModelSelect(
-  $('model-select'),
-  () => settings,
-  (nextModel) => { settings.model = nextModel; }
-);
+const modelPicker = mountModelPicker({
+  container: $('model-picker'),
+  getSettings: () => settings,
+  onModelChange: (nextModel) => { settings.model = nextModel; },
+});
 
 const drawer = mountSettingsDrawer({
   container: $('settings-root'),
   settings,
   utmCampaign: EXT_SLUG,
-  onSave: (next) => {
+  onSave: (next, extraModels) => {
     settings = { ...settings, ...next };
-    modelCtrl.sync();
+    if (extraModels?.length) modelPicker.setExtraModels(extraModels);
+    themeCtrl.sync();
+    modelPicker.sync();
     authCard.sync();
     balanceCtrl.refresh();
     inspectTab();
@@ -116,15 +123,15 @@ const authCard = mountAuthCard({
   container: $('auth-card'),
   extSlug: EXT_SLUG,
   extLabel: 'Modelseed · WB & Ozon ИИ',
-  headline: 'Войдите через Google или Яндекс для ИИ-разбора отзывов',
-  subtitle: 'Аккаунт Modelseed создастся автоматически (+200 бесплатных кредитов, ~0,08 ₽ за разбор карточки). Любые ИИ-модели без VPN.',
+  headline: 'Честный разбор отзывов WB и Ozon',
+  subtitle: 'Войдите через Google или Яндекс — аккаунт Modelseed и +200 кредитов создадутся автоматически (~0,08 ₽ за разбор).',
   getSettings: () => settings,
   onConnected: async (partial) => {
     settings = { ...settings, ...partial };
     const bal = await balanceCtrl.refresh();
     const who = settings.accountEmail || settings.accountName || 'Modelseed';
-    const balTxt = bal ? ` · Баланс: ${bal.remainingCredits.toLocaleString('ru-RU')} кред.` : '';
-    showToast(`✓ Подключён аккаунт ${who}${balTxt}`);
+    const balTxt = bal ? ` · ${bal.remainingCredits.toLocaleString('ru-RU')} кред.` : '';
+    showToast(`Подключён аккаунт ${who}${balTxt}`);
   },
   onOpenSettings: () => drawer.open(settings),
 });
@@ -133,11 +140,13 @@ async function inspectTab() {
   const tab = await getActiveTab();
   const url = tab?.url || '';
   const privacy = checkUrlPrivacy(url, { mode: settings.privacyMode });
+  const dot = $('context-dot');
   if (privacy.blocked) {
-    $('tab-status').textContent = `⛔ 152-ФЗ: ${privacy.host || 'внутренняя вкладка'}`;
-    $('mp-badge').textContent = 'Защищено';
-    $('mp-badge').className = 'pill danger';
-    $('product-summary').textContent = 'Кабинеты селлеров (seller.wb/ozon), банки и гос-порталы закрыты щитом 152-ФЗ.';
+    dot.className = 'context-dot danger';
+    $('tab-status').textContent = `152-ФЗ: ${privacy.host || 'внутренняя вкладка'}`;
+    $('mp-badge').textContent = '152-ФЗ';
+    $('mp-badge').className = 'badge danger';
+    $('product-summary').textContent = 'Кабинеты seller.wb / seller.ozon и банки защищены щитом 152-ФЗ.';
     $('btn-analyze').disabled = true;
     return null;
   }
@@ -148,17 +157,19 @@ async function inspectTab() {
   const isWb = h === 'wildberries.ru' || h.endsWith('.wildberries.ru');
   const isOzon = h === 'ozon.ru' || h.endsWith('.ozon.ru');
   const isLocalMock = (h === '127.0.0.1' || h === 'localhost') && (parsed.pathname.includes('/catalog/') || parsed.pathname.includes('/product/'));
-  $('tab-status').textContent = `${h}${parsed.pathname.slice(0, 30)}`;
+  $('tab-status').textContent = `${h}${parsed.pathname.slice(0, 26)}`;
   $('btn-analyze').disabled = !(isWb || isOzon || isLocalMock);
 
   if (isWb || isOzon || isLocalMock) {
-    $('mp-badge').textContent = isWb ? 'Wildberries ✓' : isOzon ? 'Ozon ✓' : 'Маркетплейс ✓';
-    $('mp-badge').className = 'pill ok';
-    $('product-summary').textContent = tab.title || 'Готово к разбору карточки.';
+    dot.className = 'context-dot ok';
+    $('mp-badge').textContent = isWb ? 'Wildberries' : isOzon ? 'Ozon' : 'Маркетплейс';
+    $('mp-badge').className = 'badge ok';
+    $('product-summary').textContent = tab.title || 'Карточка готова к разбору.';
     return tab;
   }
+  dot.className = 'context-dot warn';
   $('mp-badge').textContent = 'Нужен WB / Ozon';
-  $('mp-badge').className = 'pill warn';
+  $('mp-badge').className = 'badge warn';
   $('product-summary').textContent = 'Откройте страницу товара на wildberries.ru или ozon.ru.';
   return null;
 }
@@ -187,24 +198,22 @@ async function runAnalysis(customQuestion = '') {
     }
   }
 
-  $('product-summary').textContent = `${product.title}${product.priceRub ? ' · ' + product.priceRub + ' ₽' : ''} (найдено отзывов на экране: ${product.reviews.length})`;
+  $('product-summary').textContent = `${product.title}${product.priceRub ? ' · ' + product.priceRub + ' ₽' : ''} · отзывов на экране: ${product.reviews.length}`;
 
   const systemPrompt = customQuestion
-    ? 'Ты — эксперт по товарам на Wildberries и Ozon. Отвечай строго на основе данных карточки и отзывов покупателей. Если факта нет в тексте — честно скажи об этом.'
+    ? 'Ты — эксперт по товарам на Wildberries и Ozon. Отвечай строго на основе данных карточки и отзывов покупателей.'
     : mode === 'buyer'
       ? `Ты — независимый аналитик отзывов Wildberries и Ozon для покупателя.
 Дай структурированный честный разбор на русском:
 ## Главный вердикт (брать / с оговорками / пропустить)
-## Реальные плюсы (по отзывам)
-## Главные минусы и частый брак (маломерит, комплектация, упаковка, поломки)
-## На что проверить в ПВЗ перед выкупом
-Пиши кратко, без воды, только по фактам со страницы.`
-      : `Ты — сильный e-commerce стратег и SEO-специалист по Wildberries и Ozon.
-Дай разбор карточки конкурента / товара для селлера:
-## ТОП-5 болей покупателей из негативных отзывов (1–3★)
+## Реальные плюсы
+## Главные минусы и частый брак
+## На что проверить в ПВЗ перед выкупом`
+      : `Ты — e-commerce стратег и SEO-специалист по Wildberries и Ozon.
+Дай разбор карточки для селлера:
+## ТОП-5 болей покупателей из 1–3★ отзывов
 ## Что улучшить в товаре, инфографике и упаковке
-## Улучшенный SEO-заголовок и 5 продающих буллетов
-## Готовые ответы на главные возражения клиентов`;
+## Улучшенный SEO-заголовок и 5 продающих буллетов`;
 
   const userPrompt = [
     `МАРКЕТПЛЕЙС: ${product.marketplace}`,
@@ -213,7 +222,7 @@ async function runAnalysis(customQuestion = '') {
     product.rating ? `РЕЙТИНГ: ${product.rating}` : '',
     product.reviews.length
       ? `\nВИДИМЫЕ ОТЗЫВЫ (${product.reviews.length}):\n${product.reviews.map((r, i) => `${i + 1}. ${r}`).join('\n')}`
-      : '\n(Отзывы ещё не подгружены в DOM — используй текст карточки ниже и напомни пользователю прокрутить до блока отзывов, если нужен более глубокий срез.)',
+      : '\n(Отзывы ещё не подгружены в DOM — используй текст карточки ниже.)',
     `\nТЕКСТ КАРТОЧКИ:\n${product.snippet}`,
     customQuestion ? `\nВОПРОС ПОЛЬЗОВАТЕЛЯ: ${customQuestion}` : '',
   ]
@@ -227,6 +236,7 @@ async function runAnalysis(customQuestion = '') {
   $('btn-stop').classList.remove('hidden');
   lastOutput = '';
   renderMarkdownSafe($('result-box'), 'Анализирую карточку и отзывы…');
+  $('result-wrap').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
   abortCtrl = new AbortController();
   try {
@@ -282,8 +292,12 @@ $('btn-stop').addEventListener('click', () => abortCtrl?.abort());
 $('btn-copy').addEventListener('click', async () => {
   if (!lastOutput) return;
   await navigator.clipboard.writeText(lastOutput);
-  $('btn-copy').textContent = '✓';
-  setTimeout(() => { $('btn-copy').textContent = '📋'; }, 1400);
+  $('btn-copy').textContent = '';
+  $('btn-copy').appendChild(svgIcon('check', 13));
+  setTimeout(() => {
+    $('btn-copy').textContent = '';
+    $('btn-copy').appendChild(svgIcon('copy', 13));
+  }, 1400);
 });
 
 chrome.tabs.onActivated?.addListener(() => { cachedProduct = null; inspectTab(); });

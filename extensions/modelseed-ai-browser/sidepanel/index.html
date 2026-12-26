@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Modelseed AI — ИИ-ассистент и агент в браузере</title>
+  <title>Modelseed AI — Ассистент и агент в браузере</title>
   <link rel="stylesheet" href="../core/ui-base.css" />
 </head>
 <body>
@@ -14,22 +14,38 @@
         <span class="brand-title">Modelseed AI</span>
       </div>
       <div class="topbar-actions">
-        <a id="balance-pill" class="pill hidden" target="_blank" rel="noopener noreferrer"></a>
-        <a id="btn-topup" class="topup-pill" target="_blank" rel="noopener noreferrer">+ Пополнить</a>
-        <button id="btn-clear-chat" class="icon-btn" type="button" title="Новый диалог">🗑️</button>
-        <button id="btn-settings" class="icon-btn" type="button" title="Настройки аккаунта и 152-ФЗ">⚙️</button>
+        <a id="balance-pill" class="balance-chip hidden" target="_blank" rel="noopener noreferrer"></a>
+        <a id="btn-topup" class="topup-pill" target="_blank" rel="noopener noreferrer">
+          <i data-icon="plus" data-size="11"></i><span>Пополнить</span>
+        </a>
+        <button id="btn-clear-chat" class="icon-btn" type="button" title="Новый диалог">
+          <i data-icon="trash" data-size="14"></i>
+        </button>
+        <button id="btn-settings" class="icon-btn" type="button" title="Настройки">
+          <i data-icon="settings" data-size="15"></i>
+        </button>
       </div>
     </header>
 
-    <div class="status-bar">
-      <span id="shield-status" class="status-host">🛡️ 152-ФЗ активна · доступ только по клику</span>
-      <span id="shield-pill" class="pill ok">152-ФЗ ✓</span>
+    <div class="context-bar">
+      <div class="context-left">
+        <span id="context-dot" class="context-dot ok"></span>
+        <span id="shield-status" class="status-host">152-ФЗ активна · доступ только по клику</span>
+      </div>
+      <div class="context-right">
+        <span id="shield-pill" class="badge ok">152-ФЗ</span>
+        <button id="btn-theme" class="icon-btn" style="width:22px;height:22px;" type="button" title="Сменить тему"></button>
+      </div>
     </div>
 
-    <div style="padding: 8px 12px 0 12px; flex-shrink:0;">
-      <div class="tabs" role="tablist">
-        <button id="tab-chat" class="tab-btn active" type="button">💬 Чат + Страница</button>
-        <button id="tab-agent" class="tab-btn" type="button">🤖 Агент на странице</button>
+    <div style="padding: 10px 14px 0; flex-shrink:0;">
+      <div class="segmented" role="tablist">
+        <button id="tab-chat" class="seg-btn active" type="button">
+          <i data-icon="message" data-size="13"></i><span>Чат + Страница</span>
+        </button>
+        <button id="tab-agent" class="seg-btn" type="button">
+          <i data-icon="bot" data-size="13"></i><span>Агент на странице</span>
+        </button>
       </div>
     </div>
 
@@ -37,51 +53,67 @@
       <div id="auth-toast" class="toast-bar hidden"></div>
       <div id="auth-card"></div>
 
-      <div id="privacy-block-card" class="card danger hidden stack">
-        <div><strong>⛔ Страница защищена щитом 152-ФЗ</strong></div>
+      <section id="privacy-block-card" class="surface danger hidden stack-sm">
+        <div class="row" style="color:var(--danger);font-weight:650;">
+          <i data-icon="shield" data-size="15"></i>
+          <span>Страница защищена щитом 152-ФЗ</span>
+        </div>
         <div id="privacy-block-detail" class="meta-note"></div>
-      </div>
+      </section>
 
-      <div id="welcome-card" class="card stack">
-        <div id="welcome-title"><strong>Готов помочь с текущей вкладкой</strong></div>
-        <div id="welcome-desc" class="meta-note">В режиме «Чат + Страница» быстро резюмирует, переводит и отвечает по контексту. В режиме «Агент на странице» сам кликает, заполняет формы, листает и отвечает на вопрос с подтверждением опасных шагов.</div>
+      <section id="welcome-card" class="surface stack">
+        <div class="stack-sm">
+          <div style="font-size:14px;font-weight:650;letter-spacing:-0.02em;">Готов помочь с текущей вкладкой</div>
+          <div class="meta-note">В «Чате» быстро резюмирует, переводит и разбирает страницу. В режиме «Агент» сам кликает, листает и находит ответ с подтверждением опасных шагов.</div>
+        </div>
         <div id="quick-chips" class="row wrap">
-          <button class="chip" data-quick="summarize" type="button">⚡ Резюме страницы</button>
-          <button class="chip" data-quick="translate" type="button">🌐 Перевод RU ↔ EN</button>
-          <button class="chip" data-quick="facts" type="button">📋 Извлечь цены и факты</button>
-          <button class="chip" data-quick="explain" type="button">💡 Объяснить простыми словами</button>
+          <button class="chip" data-quick="summarize" type="button"><i data-icon="sparkles" data-size="12"></i><span>Резюме страницы</span></button>
+          <button class="chip" data-quick="translate" type="button"><i data-icon="globe" data-size="12"></i><span>Перевод RU ↔ EN</span></button>
+          <button class="chip" data-quick="facts" type="button"><i data-icon="table" data-size="12"></i><span>Цены и факты</span></button>
+          <button class="chip" data-quick="explain" type="button"><i data-icon="book" data-size="12"></i><span>Простыми словами</span></button>
         </div>
         <div id="agent-chips" class="row wrap hidden">
-          <button class="chip" data-agent="Открой раздел Тарифы или Цены на этой странице и выпиши все условия и стоимость." type="button">🔍 Найти цены и тарифы</button>
-          <button class="chip" data-agent="Найди на странице контакты, почту, Telegram или телефон поддержки и выпиши их." type="button">🧭 Найти контакты</button>
-          <button class="chip" data-agent="Изучи главные разделы и вкладки на этой странице и сделай краткую сводку." type="button">📋 Изучить разделы</button>
+          <button class="chip" data-agent="Открой раздел Тарифы или Цены на этой странице и выпиши все условия и стоимость." type="button"><i data-icon="bot" data-size="12"></i><span>Найти цены и тарифы</span></button>
+          <button class="chip" data-agent="Найди на странице контакты, почту, Telegram или телефон поддержки и выпиши их." type="button"><i data-icon="sparkles" data-size="12"></i><span>Найти контакты</span></button>
+          <button class="chip" data-agent="Изучи главные разделы и вкладки на этой странице и сделай краткую сводку." type="button"><i data-icon="table" data-size="12"></i><span>Изучить разделы</span></button>
         </div>
-      </div>
+      </section>
     </main>
 
-    <div id="confirm-bar" class="card accent hidden" style="margin: 0 12px 8px 12px; flex-shrink:0;">
-      <div class="stack">
-        <div><strong>⚠️ Подтвердите действие агента на странице</strong></div>
-        <div id="confirm-detail" class="meta-note"></div>
-        <div class="row">
-          <button id="btn-confirm-yes" class="btn primary sm" type="button">✅ Разрешить шаг</button>
-          <button id="btn-confirm-no" class="btn danger sm" type="button">⛔ Отменить</button>
+    <div id="confirm-bar" class="surface warn hidden" style="margin: 0 14px 10px; flex-shrink:0;">
+      <div class="stack-sm">
+        <div class="row" style="color:var(--warn);font-weight:650;font-size:12.5px;">
+          <i data-icon="shield" data-size="14"></i>
+          <span>Подтвердите действие агента</span>
+        </div>
+        <div id="confirm-detail" class="meta-note" style="color:var(--fg);"></div>
+        <div class="row" style="margin-top:4px;">
+          <button id="btn-confirm-yes" class="btn primary sm" type="button">
+            <i data-icon="check" data-size="13"></i><span>Разрешить шаг</span>
+          </button>
+          <button id="btn-confirm-no" class="btn danger sm" type="button">
+            <i data-icon="x" data-size="13"></i><span>Отменить</span>
+          </button>
         </div>
       </div>
     </div>
 
-    <div class="composer">
-      <div class="row between wrap">
-        <select id="quick-model" class="select" style="width:auto; flex:1; min-width:165px; padding:5px 8px; font-size:11.5px;"></select>
-        <label id="attach-wrap" class="row" style="font-size:11.5px; color:var(--muted); cursor:pointer;">
-          <input id="chk-attach-page" type="checkbox" checked />
-          <span>Контекст вкладки</span>
-        </label>
-      </div>
-      <div class="row">
-        <textarea id="prompt-input" class="textarea" rows="2" style="min-height:46px;" placeholder="Задайте вопрос по странице или задачу агенту… (Enter — отправить)"></textarea>
-        <button id="btn-send" class="btn primary" type="button" style="height:46px; padding:0 14px;">➤</button>
-        <button id="btn-stop" class="btn danger hidden" type="button" style="height:46px; padding:0 12px;">■</button>
+    <div class="composer-dock">
+      <div class="composer-box">
+        <textarea id="prompt-input" class="composer-textarea" rows="2" placeholder="Спросите по странице или поставьте задачу агенту…"></textarea>
+        <div class="composer-bar">
+          <div id="model-picker"></div>
+          <label id="attach-wrap" class="check-row" style="font-size:11px;white-space:nowrap;">
+            <input id="chk-attach-page" type="checkbox" checked />
+            <span>Вкладка</span>
+          </label>
+          <button id="btn-send" class="send-circle" type="button" title="Отправить (Enter)">
+            <i data-icon="send" data-size="15"></i>
+          </button>
+          <button id="btn-stop" class="send-circle stop hidden" type="button" title="Остановить">
+            <i data-icon="stop" data-size="14"></i>
+          </button>
+        </div>
       </div>
     </div>
   </div>

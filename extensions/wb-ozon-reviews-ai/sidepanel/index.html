@@ -3,85 +3,105 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>WB & Ozon AI — разбор отзывов · Modelseed</title>
+  <title>WB & Ozon · ИИ-отзывы · Modelseed</title>
   <link rel="stylesheet" href="../core/ui-base.css" />
-  <style>
-    :root {
-      --accent: #c026d3;
-      --accent-2: #e879f9;
-      --accent-soft: rgba(192, 38, 211, 0.16);
-    }
-    .btn.primary, .tab-btn.active { color: #fff; }
-  </style>
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
         <img src="../icons/icon32.png" alt="WB & Ozon AI" />
-        <span class="brand-title">WB & Ozon ИИ</span>
+        <span class="brand-title">WB & Ozon</span>
       </div>
       <div class="topbar-actions">
-        <a id="balance-pill" class="pill hidden" target="_blank" rel="noopener noreferrer"></a>
-        <a id="btn-topup" class="topup-pill" target="_blank" rel="noopener noreferrer">+ Пополнить</a>
-        <button id="btn-settings" class="icon-btn" type="button" title="Настройки аккаунта и API">⚙️</button>
+        <a id="balance-pill" class="balance-chip hidden" target="_blank" rel="noopener noreferrer"></a>
+        <a id="btn-topup" class="topup-pill" target="_blank" rel="noopener noreferrer">
+          <i data-icon="plus" data-size="11"></i><span>Пополнить</span>
+        </a>
+        <button id="btn-settings" class="icon-btn" type="button" title="Настройки">
+          <i data-icon="settings" data-size="15"></i>
+        </button>
       </div>
     </header>
 
-    <div class="status-bar">
-      <span id="tab-status" class="status-host">Откройте карточку товара на WB или Ozon…</span>
-      <button id="btn-refresh-tab" class="btn sm" type="button">↻ Считать</button>
+    <div class="context-bar">
+      <div class="context-left">
+        <span id="context-dot" class="context-dot"></span>
+        <span id="tab-status" class="status-host">Откройте карточку на WB или Ozon…</span>
+      </div>
+      <div class="context-right">
+        <span id="mp-badge" class="badge">WB / Ozon</span>
+        <button id="btn-refresh-tab" class="icon-btn" style="width:24px;height:24px;" type="button" title="Обновить вкладку">
+          <i data-icon="refresh" data-size="13"></i>
+        </button>
+      </div>
     </div>
 
     <main class="main-scroll">
       <div id="auth-toast" class="toast-bar hidden"></div>
       <div id="auth-card"></div>
 
-      <div class="tabs" role="tablist">
-        <button id="mode-buyer" class="tab-btn active" type="button">🛒 Покупателю</button>
-        <button id="mode-seller" class="tab-btn" type="button">📦 Селлеру (SEO и боли)</button>
+      <div class="segmented" role="tablist">
+        <button id="mode-buyer" class="seg-btn active" type="button">
+          <i data-icon="sparkles" data-size="13"></i><span>Покупателю</span>
+        </button>
+        <button id="mode-seller" class="seg-btn" type="button">
+          <i data-icon="table" data-size="13"></i><span>Селлеру · SEO</span>
+        </button>
       </div>
 
-      <div class="card stack">
-        <div class="row between">
-          <span class="section-title" style="margin:0;">Товар на вкладке</span>
-          <span id="mp-badge" class="pill">WB / Ozon</span>
+      <section class="surface stack">
+        <div class="stack-sm">
+          <span class="eyebrow">Товар на вкладке</span>
+          <div id="product-summary" class="meta-note">Откройте карточку товара на Wildberries или Ozon (для точности прокрутите чуть ниже к отзывам).</div>
         </div>
-        <div id="product-summary" class="meta-note">Откройте карточку товара на Wildberries или Ozon (прокрутите чуть ниже к отзывам для максимальной точности).</div>
 
-        <div class="model-strip">
-          <label for="model-select" class="model-strip-label">🤖 Модель</label>
-          <select id="model-select" class="select"></select>
+        <div class="stack-sm">
+          <span class="eyebrow">Модель ИИ</span>
+          <div id="model-picker"></div>
         </div>
 
         <div class="row">
-          <button id="btn-analyze" class="btn primary block" type="button">📊 Разобрать плюсы, минусы и брак</button>
-          <button id="btn-stop" class="btn danger hidden" type="button">Стоп</button>
+          <button id="btn-analyze" class="btn primary block" type="button">
+            <i data-icon="sparkles" data-size="15"></i>
+            <span id="btn-analyze-label">Разобрать отзывы и брак</span>
+          </button>
+          <button id="btn-stop" class="btn danger hidden" type="button" title="Остановить">
+            <i data-icon="stop" data-size="14"></i>
+          </button>
         </div>
-      </div>
+      </section>
 
-      <div id="result-wrap" class="stack hidden">
+      <section id="result-wrap" class="stack hidden">
         <div class="row between">
-          <span class="section-title" style="margin:0;">ИИ-выжимка</span>
-          <div class="row">
-            <span id="cost-pill" class="pill ok hidden"></span>
-            <button id="btn-copy" class="btn sm" type="button">📋</button>
+          <span class="eyebrow">ИИ-выжимка</span>
+          <div class="row" style="gap:6px;">
+            <span id="cost-pill" class="badge ok tabular hidden"></span>
+            <button id="btn-copy" class="icon-btn" style="width:26px;height:26px;" type="button" title="Копировать">
+              <i data-icon="copy" data-size="13"></i>
+            </button>
           </div>
         </div>
         <div id="result-box" class="output-box"></div>
-      </div>
+      </section>
 
-      <div class="card stack">
-        <label for="followup-input" class="section-title" style="margin:0;">Уточнить вопрос по этому товару</label>
+      <section class="surface stack-sm">
+        <label for="followup-input" class="eyebrow">Уточнить по товару</label>
         <div class="row">
-          <input id="followup-input" class="input" placeholder="Например: маломерит ли? есть ли запах / брак?" />
-          <button id="btn-ask" class="btn sm" type="button">Спросить</button>
+          <input id="followup-input" class="input" placeholder="Маломерит ли? Есть запах или брак?" />
+          <button id="btn-ask" class="send-circle" type="button" title="Спросить">
+            <i data-icon="send" data-size="15"></i>
+          </button>
         </div>
-      </div>
+      </section>
     </main>
 
-    <footer class="footer-link">
-      🛡️ Кабинеты seller.wb / seller.ozon защищены 152-ФЗ · <a href="https://console.modelseed.dev/wallet?utm_source=chrome_ext&utm_medium=footer&utm_campaign=wb-ozon-reviews-ai" target="_blank" rel="noopener noreferrer">Modelseed (СБП)</a>
+    <footer class="footer-bar">
+      <span class="row" style="gap:5px;"><i data-icon="shield" data-size="12"></i><span>seller.wb/ozon защищены</span></span>
+      <div class="row" style="gap:6px;">
+        <a href="https://console.modelseed.dev/wallet?utm_source=chrome_ext&utm_medium=footer&utm_campaign=wb-ozon-reviews-ai" target="_blank" rel="noopener noreferrer">Modelseed · СБП</a>
+        <button id="btn-theme" class="icon-btn" style="width:22px;height:22px;" type="button" title="Сменить тему"></button>
+      </div>
     </footer>
   </div>
   <div id="settings-root"></div>

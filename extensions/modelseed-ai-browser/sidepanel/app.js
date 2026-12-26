@@ -6,26 +6,31 @@ import {
   streamChatCompletion,
 } from '../core/api-client.js';
 import { ensureHostPermission, getActiveTab, loadSettings } from '../core/chrome-helpers.js';
+import { hydrateIcons, svgIcon } from '../core/icons.js';
 import { renderMarkdownSafe } from '../core/markdown.js';
 import {
-  bindModelSelect,
+  applyTheme,
   createBalanceController,
   isAuthConnected,
   mountAuthCard,
+  mountModelPicker,
+  mountThemeToggle,
   renderErrorBox,
 } from '../core/modelseed-ui.js';
 import { mountSettingsDrawer } from '../core/settings-drawer.js';
+
+hydrateIcons();
 
 const $ = (id) => document.getElementById(id);
 const EXT_SLUG = 'modelseed-ai-browser';
 
 let settings = await loadSettings({ model: 'DeepSeek-V4.1-Flash-1214' });
-let mode = 'chat'; // 'chat' | 'agent'
+applyTheme(settings.theme);
+let mode = 'chat';
 let abortCtrl = null;
 let chatHistory = [];
 let pendingConfirmResolve = null;
 
-// --- Injected Page Functions (zero external closures for MV3 executeScript) ---
 function injectedReadPageContext(maxChars = 14000) {
   const selection = (window.getSelection?.()?.toString() || '').trim();
   const title = (document.title || '').trim();
@@ -93,7 +98,7 @@ function injectedSnapshotForAgent() {
 function injectedExecuteAgentStep(step) {
   const highlight = (el) => {
     const prev = el.style.outline;
-    el.style.outline = '2px solid #10b981';
+    el.style.outline = '2px solid #b4e348';
     setTimeout(() => { el.style.outline = prev; }, 1100);
   };
 
@@ -104,7 +109,7 @@ function injectedExecuteAgentStep(step) {
   }
 
   const el = document.querySelector(`[data-ms-ref="${Number(step.ref)}"]`);
-  if (!el) return { ok: false, detail: `Элемент [${step.ref}] не найден на странице` };
+  if (!el) return { ok: false, detail: `Элемент [${step.ref}] не найден` };
 
   el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   highlight(el);
@@ -128,19 +133,21 @@ function injectedExecuteAgentStep(step) {
       el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
       el.closest('form')?.requestSubmit?.();
     }
-    return { ok: true, detail: `Ввод текста в [${step.ref}]` };
+    return { ok: true, detail: `Ввод в [${step.ref}]` };
   }
 
   return { ok: false, detail: `Неизвестное действие: ${step.action}` };
 }
 
-// --- Shared Modelseed Controls ---
 function showToast(text) {
   const el = $('auth-toast');
-  el.textContent = text;
+  el.textContent = '';
+  el.append(svgIcon('check', 14), document.createTextNode(text));
   el.classList.remove('hidden');
   setTimeout(() => el.classList.add('hidden'), 4500);
 }
+
+const themeCtrl = mountThemeToggle($('btn-theme'), () => settings, (t) => { settings.theme = t; });
 
 const balanceCtrl = createBalanceController({
   balanceEl: $('balance-pill'),
@@ -149,11 +156,13 @@ const balanceCtrl = createBalanceController({
   getSettings: () => settings,
 });
 
-const modelCtrl = bindModelSelect(
-  $('quick-model'),
-  () => settings,
-  (nextModel) => { settings.model = nextModel; }
-);
+const modelPicker = mountModelPicker({
+  container: $('model-picker'),
+  compact: true,
+  dropUp: true,
+  getSettings: () => settings,
+  onModelChange: (nextModel) => { settings.model = nextModel; },
+});
 
 const drawer = mountSettingsDrawer({
   container: $('settings-root'),
@@ -161,9 +170,11 @@ const drawer = mountSettingsDrawer({
   showPrivacyOptions: true,
   showAgentOptions: true,
   utmCampaign: EXT_SLUG,
-  onSave: (next) => {
+  onSave: (next, extraModels) => {
     settings = { ...settings, ...next };
-    modelCtrl.sync();
+    if (extraModels?.length) modelPicker.setExtraModels(extraModels);
+    themeCtrl.sync();
+    modelPicker.sync();
     authCard.sync();
     balanceCtrl.refresh();
     inspectActiveTabShield();
@@ -174,15 +185,15 @@ const authCard = mountAuthCard({
   container: $('auth-card'),
   extSlug: EXT_SLUG,
   extLabel: 'Modelseed AI Браузер',
-  headline: 'Войдите через Google или Яндекс — все топ-ИИ без VPN',
-  subtitle: 'Аккаунт Modelseed и ключ создадутся автоматически (+200 бесплатных кредитов). Claude 5.6, GPT-6, DeepSeek V4.1, Gemini 4 + интерактивный агент.',
+  headline: 'Claude, GPT-6, DeepSeek и Gemini без VPN',
+  subtitle: 'Войдите через Google или Яндекс — аккаунт Modelseed и +200 бесплатных кредитов создадутся автоматически.',
   getSettings: () => settings,
   onConnected: async (partial) => {
     settings = { ...settings, ...partial };
     const bal = await balanceCtrl.refresh();
     const who = settings.accountEmail || settings.accountName || 'Modelseed';
-    const balTxt = bal ? ` · Баланс: ${bal.remainingCredits.toLocaleString('ru-RU')} кред.` : '';
-    showToast(`✓ Подключён аккаунт ${who}${balTxt}`);
+    const balTxt = bal ? ` · ${bal.remainingCredits.toLocaleString('ru-RU')} кред.` : '';
+    showToast(`Подключён аккаунт ${who}${balTxt}`);
   },
   onOpenSettings: () => drawer.open(settings),
 });
@@ -204,7 +215,7 @@ function setMode(next) {
   $('agent-chips').classList.toggle('hidden', mode !== 'agent');
   $('prompt-input').placeholder =
     mode === 'chat'
-      ? 'Задайте вопрос по странице или общий вопрос… (Enter)'
+      ? 'Спросите по странице или задайте любой вопрос…'
       : 'Задача агенту: например, «Открой раздел Тарифы и выпиши цены»…';
 }
 $('tab-chat').addEventListener('click', () => setMode('chat'));
@@ -219,7 +230,14 @@ function appendBubble(kind, text = '') {
   $('welcome-card').classList.add('hidden');
   const box = document.createElement('div');
   box.className = `msg ${kind}`;
+  if (kind === 'agent-step') {
+    const ic = svgIcon('bot', 14);
+    ic.style.color = 'var(--lime)';
+    ic.style.marginTop = '2px';
+    box.appendChild(ic);
+  }
   const body = document.createElement('div');
+  body.style.minWidth = '0';
   renderMarkdownSafe(body, text);
   box.appendChild(body);
   $('chat-feed').appendChild(box);
@@ -241,12 +259,16 @@ function addAssistantFooter(box, fullText, usage) {
   }
   const copyBtn = document.createElement('button');
   copyBtn.type = 'button';
-  copyBtn.className = 'btn sm';
-  copyBtn.textContent = '📋 Копировать';
+  copyBtn.className = 'btn xs ghost';
+  copyBtn.append(svgIcon('copy', 12), document.createTextNode('Копировать'));
   copyBtn.addEventListener('click', async () => {
     await navigator.clipboard.writeText(fullText);
-    copyBtn.textContent = '✓ Скопировано';
-    setTimeout(() => { copyBtn.textContent = '📋 Копировать'; }, 1400);
+    copyBtn.textContent = '';
+    copyBtn.append(svgIcon('check', 12), document.createTextNode('Скопировано'));
+    setTimeout(() => {
+      copyBtn.textContent = '';
+      copyBtn.append(svgIcon('copy', 12), document.createTextNode('Копировать'));
+    }, 1400);
   });
   footer.append(info, copyBtn);
   box.appendChild(footer);
@@ -257,28 +279,30 @@ async function inspectActiveTabShield() {
   const tab = await getActiveTab();
   const url = tab?.url || '';
   const verdict = checkUrlPrivacy(url, getPrivacyOptions());
+  const dot = $('context-dot');
   if (verdict.blocked) {
     const noPerm = !url;
-    const label = verdict.reason === 'privacy_152fz'
-      ? `⛔ 152-ФЗ: ${verdict.host} (0 байт в ИИ)`
+    dot.className = verdict.reason === 'privacy_152fz' ? 'context-dot danger' : 'context-dot warn';
+    $('shield-status').textContent = verdict.reason === 'privacy_152fz'
+      ? `152-ФЗ: ${verdict.host} (0 байт в ИИ)`
       : noPerm
-        ? '🔒 Нажмите Alt+M на вкладке для разового доступа'
-        : `🔒 Внутренняя страница (${verdict.host || 'browser'})`;
-    $('shield-status').textContent = label;
+        ? 'Нажмите Alt+M на вкладке для доступа'
+        : `Внутренняя страница (${verdict.host || 'browser'})`;
     $('shield-pill').textContent = verdict.reason === 'privacy_152fz' ? '152-ФЗ БЛОК' : noPerm ? 'По клику' : 'Локально';
-    $('shield-pill').className = verdict.reason === 'privacy_152fz' ? 'pill danger' : 'pill warn';
+    $('shield-pill').className = verdict.reason === 'privacy_152fz' ? 'badge danger' : 'badge warn';
     if (verdict.reason === 'privacy_152fz') {
       $('privacy-block-card').classList.remove('hidden');
-      $('privacy-block-detail').textContent = `Домен ${verdict.host} совпадает с правилом «${verdict.matchedRule}». Чтение вкладки и агент отключены автоматически; вы можете использовать только обычный чат без контекста страницы.`;
+      $('privacy-block-detail').textContent = `Домен ${verdict.host} защищён правилом «${verdict.matchedRule}». Чтение вкладки и агент отключены автоматически; доступен только обычный чат без контекста.`;
     } else {
       $('privacy-block-card').classList.add('hidden');
     }
     return { tab, verdict };
   }
+  dot.className = 'context-dot ok';
   $('privacy-block-card').classList.add('hidden');
-  $('shield-status').textContent = `🛡️ 152-ФЗ: ${verdict.host} · доступ только по клику`;
-  $('shield-pill').textContent = '152-ФЗ ✓';
-  $('shield-pill').className = 'pill ok';
+  $('shield-status').textContent = `${verdict.host} · доступ только по клику`;
+  $('shield-pill').textContent = '152-ФЗ';
+  $('shield-pill').className = 'badge ok';
   return { tab, verdict };
 }
 
@@ -324,7 +348,6 @@ async function execOnTab(tab, func, args = []) {
   }
 }
 
-// --- Chat Mode ---
 async function runChatTurn(userPrompt, { overrideSelection = '' } = {}) {
   if (!isAuthConnected(settings)) {
     authCard.focus();
@@ -391,7 +414,6 @@ async function runChatTurn(userPrompt, { overrideSelection = '' } = {}) {
   }
 }
 
-// --- Interactive Page Agent Mode (Observe -> Decide JSON -> Safety Gate -> Act) ---
 function parseAgentJson(rawText) {
   const fenced = rawText.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = (fenced ? fenced[1] : rawText).trim();
@@ -412,11 +434,11 @@ async function runPageAgent(goal) {
   }
   const { tab, verdict } = await inspectActiveTabShield();
   if (!tab || verdict.blocked) {
-    appendBubble('assistant', `⛔ Агент остановлен: вкладка защищена правилом 152-ФЗ (${verdict.host || 'внутренняя страница'}) и недоступна для автоматизации.`);
+    appendBubble('assistant', `Агент остановлен: вкладка защищена правилом 152-ФЗ (${verdict.host || 'внутренняя страница'}).`);
     return;
   }
 
-  appendBubble('user', `🤖 ${goal}`);
+  appendBubble('user', goal);
   setBusy(true);
   abortCtrl = new AbortController();
 
@@ -431,23 +453,22 @@ async function runPageAgent(goal) {
       const liveTab = await chrome.tabs.get(tab.id);
       const livePrivacy = checkUrlPrivacy(liveTab.url, getPrivacyOptions());
       if (livePrivacy.blocked) {
-        appendBubble('assistant', `⛔ 152-ФЗ Щит: переход на защищённый домен **${livePrivacy.host}** (${livePrivacy.matchedRule}). Агент немедленно остановлен, 0 байт отправлено в ИИ.`);
+        appendBubble('assistant', `152-ФЗ Щит: переход на защищённый домен **${livePrivacy.host}** (${livePrivacy.matchedRule}). Агент остановлен, 0 байт отправлено в ИИ.`);
         return;
       }
 
       const [{ result: snap }] = await execOnTab(tab, injectedSnapshotForAgent);
 
       const sysPrompt = `Ты — безопасный браузерный ИИ-агент Modelseed. Ты видишь пронумерованные интерактивные элементы [ref] и текст активной вкладки.
-Отвечай СТРОГО одним JSON-объектом (без лишнего текста) в одном из форматов:
+Отвечай СТРОГО одним JSON-объектом в одном из форматов:
 1) {"action":"click","ref":12,"reason":"зачем кликаем"}
 2) {"action":"fill","ref":5,"value":"текст","pressEnter":true,"reason":"что ищем/вводим"}
 3) {"action":"scroll","direction":"down","reason":"зачем листаем"}
 4) {"action":"done","answer":"подробный структурированный ответ пользователю на русском"}
 
 Правила:
-- Если ответ уже виден в тексте страницы, сразу верни action="done" и не делай лишних кликов.
-- Никогда не пытайся обходить капчи; если видишь капчу или вход в аккаунт, верни action="done" и попроси пользователя пройти её вручную.
-- Никогда не вводи пароли и платёжные реквизиты.`;
+- Если ответ уже виден в тексте страницы, сразу верни action="done".
+- Никогда не обходи капчи и не вводи пароли/платёжные реквизиты.`;
 
       const userState = [
         `ЦЕЛЬ ПОЛЬЗОВАТЕЛЯ: ${goal}`,
@@ -511,22 +532,21 @@ async function runPageAgent(goal) {
           `${reasonTag}Разрешить: ${decision.action} → ${targetDesc}${decision.value ? ` («${decision.value}»)` : ''}?`
         );
         if (!allowed) {
-          appendBubble('assistant', '⛔ Действие отменено пользователем.');
+          appendBubble('assistant', 'Действие отменено пользователем.');
           return;
         }
       }
 
       const [{ result: execRes }] = await execOnTab(tab, injectedExecuteAgentStep, [decision]);
-
       stepTranscript.push(`Шаг ${stepIdx}: ${decision.action} ${targetDesc} -> ${execRes?.ok ? 'OK' : 'ERR'} (${execRes?.detail || ''})`);
       renderMarkdownSafe(
         stepUi.body,
-        `✓ Шаг ${stepIdx}: **${decision.action}** → ${targetDesc} — ${execRes?.detail || 'выполнено'}`
+        `Шаг ${stepIdx}: **${decision.action}** → ${targetDesc} · ${execRes?.detail || 'выполнено'}`
       );
       await new Promise((r) => setTimeout(r, 950));
     }
 
-    appendBubble('assistant', 'ℹ️ Достигнут лимит 6 шагов за запуск. Уточните задачу, чтобы продолжить.');
+    appendBubble('assistant', 'Достигнут лимит 6 шагов за запуск. Уточните задачу, чтобы продолжить.');
   } catch (err) {
     const errBubble = appendBubble('assistant', '');
     renderErrorBox(errBubble.body, err, EXT_SLUG);
@@ -537,7 +557,6 @@ async function runPageAgent(goal) {
   }
 }
 
-// --- Events & Context Menu Bridge ---
 async function submitCurrentInput() {
   const prompt = $('prompt-input').value.trim();
   if (!prompt || abortCtrl) return;

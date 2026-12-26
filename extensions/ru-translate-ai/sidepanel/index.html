@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ИИ-переводчик и YouTube · Modelseed</title>
+  <link rel="stylesheet" href="../core/ui-base.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="../icons/icon32.png" alt="AI Translator" />
+        <span class="brand-title">ИИ-переводчик</span>
+      </div>
+      <div class="topbar-actions">
+        <a id="balance-pill" class="balance-chip hidden" target="_blank" rel="noopener noreferrer"></a>
+        <a id="btn-topup" class="topup-pill" target="_blank" rel="noopener noreferrer">
+          <i data-icon="plus" data-size="11"></i><span>Пополнить</span>
+        </a>
+        <button id="btn-settings" class="icon-btn" type="button" title="Настройки">
+          <i data-icon="settings" data-size="15"></i>
+        </button>
+      </div>
+    </header>
+
+    <div class="context-bar">
+      <div class="context-left">
+        <span id="context-dot" class="context-dot"></span>
+        <span id="tab-status" class="status-host">Откройте сайт, PDF или видео YouTube…</span>
+      </div>
+      <div class="context-right">
+        <span id="tab-badge" class="badge">Готов</span>
+      </div>
+    </div>
+
+    <div style="padding: 10px 14px 0; flex-shrink:0;">
+      <div class="segmented" role="tablist">
+        <button id="tab-translate" class="seg-btn active" type="button">
+          <i data-icon="globe" data-size="13"></i><span>Перевод сайта</span>
+        </button>
+        <button id="tab-summary" class="seg-btn" type="button">
+          <i data-icon="play" data-size="13"></i><span>YouTube / Статья</span>
+        </button>
+      </div>
+    </div>
+
+    <main class="main-scroll">
+      <div id="auth-toast" class="toast-bar hidden"></div>
+      <div id="auth-card"></div>
+
+      <!-- Shared Model Picker + Language Controls -->
+      <section class="surface stack">
+        <div class="stack-sm">
+          <span class="eyebrow">Язык перевода / вывода</span>
+          <div id="lang-chips" class="row wrap">
+            <button class="chip active" data-lang="ru" type="button">Русский</button>
+            <button class="chip" data-lang="en" type="button">English</button>
+            <button class="chip" data-lang="zh" type="button">中文</button>
+            <button class="chip" data-lang="kk" type="button">Қазақша</button>
+          </div>
+        </div>
+
+        <div class="stack-sm">
+          <span class="eyebrow">Модель ИИ</span>
+          <div id="model-picker"></div>
+        </div>
+
+        <!-- Panel 1: Bilingual In-Page Translation -->
+        <div id="panel-translate" class="stack">
+          <div class="row">
+            <button id="btn-bilingual" class="btn primary block" type="button">
+              <i data-icon="globe" data-size="15"></i>
+              <span>Встроить двуязычный перевод</span>
+            </button>
+            <button id="btn-clear-bilingual" class="icon-btn" style="width:36px;height:36px;border:1px solid var(--line);" type="button" title="Скрыть перевод на странице">
+              <i data-icon="eyeOff" data-size="14"></i>
+            </button>
+          </div>
+          <div id="bilingual-note" class="meta-note">Добавляет перевод под каждый абзац оригинала прямо на странице (как Immersive Translate / DeepL, без VPN).</div>
+        </div>
+
+        <!-- Panel 2: YouTube & Article Summarizer -->
+        <div id="panel-summary" class="stack hidden">
+          <div class="row">
+            <button id="btn-summarize" class="btn primary block" type="button">
+              <i data-icon="play" data-size="14"></i>
+              <span>Пересказать видео YouTube / статью</span>
+            </button>
+            <button id="btn-stop" class="btn danger hidden" type="button" title="Остановить">
+              <i data-icon="stop" data-size="14"></i>
+            </button>
+          </div>
+          <div class="meta-note">Извлекает субтитры, главы и текст статьи — выдаёт суть, таймкоды и главные выводы за 5 секунд.</div>
+        </div>
+      </section>
+
+      <!-- DeepL-style Fragment Translator -->
+      <section id="fragment-card" class="surface stack-sm">
+        <label for="fragment-input" class="eyebrow">Перевести выделение или фрагмент текста / PDF</label>
+        <textarea id="fragment-input" class="textarea" rows="3" placeholder="Вставьте абзац на любом языке или оставьте пустым, чтобы перевести выделенный текст на вкладке…"></textarea>
+        <button id="btn-translate-fragment" class="btn sm block" type="button">
+          <i data-icon="sparkles" data-size="13"></i><span>Перевести фрагмент естественно</span>
+        </button>
+      </section>
+
+      <section id="result-wrap" class="stack hidden">
+        <div class="row between">
+          <span id="result-title" class="eyebrow">Результат</span>
+          <div class="row" style="gap:6px;">
+            <span id="cost-pill" class="badge ok tabular hidden"></span>
+            <button id="btn-copy" class="icon-btn" style="width:26px;height:26px;" type="button" title="Копировать">
+              <i data-icon="copy" data-size="13"></i>
+            </button>
+          </div>
+        </div>
+        <div id="result-box" class="output-box"></div>
+      </section>
+    </main>
+
+    <footer class="footer-bar">
+      <span class="row" style="gap:5px;"><i data-icon="shield" data-size="12"></i><span>152-ФЗ защита</span></span>
+      <div class="row" style="gap:6px;">
+        <a href="https://console.modelseed.dev/wallet?utm_source=chrome_ext&utm_medium=footer&utm_campaign=ru-translate-ai" target="_blank" rel="noopener noreferrer">Modelseed · СБП</a>
+        <button id="btn-theme" class="icon-btn" style="width:22px;height:22px;" type="button" title="Сменить тему"></button>
+      </div>
+    </footer>
+  </div>
+  <div id="settings-root"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

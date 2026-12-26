@@ -1,0 +1,5 @@
+{
+  "extName": { "message": "ИИ-репетитор — разбор тестов, задач и фото (Modelseed)" },
+  "extDescription": { "message": "Пошаговый разбор онлайн-тестов, задач НМО, математики и скриншотов в браузере с выбором модели (Claude, GPT-6, Gemini Vision, DeepSeek) без VPN." },
+  "actionTitle": { "message": "Открыть ИИ-репетитор (Alt+S)" }
+}

@@ -1,29 +1,30 @@
 import { checkUrlPrivacy } from '../core/privacy-152fz.js';
 import { buildCsv } from '../core/csv.js';
-import {
-  estimateCostRub,
-  formatRubCost,
-  streamChatCompletion,
-} from '../core/api-client.js';
+import { estimateCostRub, formatRubCost, streamChatCompletion } from '../core/api-client.js';
 import { getActiveTab, loadSettings, triggerCsvDownload } from '../core/chrome-helpers.js';
+import { hydrateIcons, svgIcon } from '../core/icons.js';
 import { renderMarkdownSafe } from '../core/markdown.js';
 import {
-  bindModelSelect,
+  applyTheme,
   createBalanceController,
   isAuthConnected,
   mountAuthCard,
+  mountModelPicker,
+  mountThemeToggle,
   renderErrorBox,
 } from '../core/modelseed-ui.js';
 import { mountSettingsDrawer } from '../core/settings-drawer.js';
+
+hydrateIcons();
 
 const $ = (id) => document.getElementById(id);
 const EXT_SLUG = 'ru-leads-csv';
 
 let settings = await loadSettings({ model: 'DeepSeek-V4.1-Flash-1214' });
+applyTheme(settings.theme);
 let abortCtrl = null;
 let tableState = { source: '', filename: 'leads', columns: [], rows: [] };
 
-// Self-contained injected visible-card extractor (Avito, 2GIS, Yandex Maps, WB, Ozon, HTML table)
 function injectedExtractRows() {
   const clean = (s) => String(s || '').replace(/\u00a0|\u2009/g, ' ').replace(/\s+/g, ' ').trim();
   const parseRub = (s) => {
@@ -124,15 +125,7 @@ function injectedExtractRows() {
       const hours = clean(card.querySelector('.business-working-status-view')?.textContent);
       const phoneM = (card.innerText || '').match(/(\+7|8)[\s\-()]*\d{3}[\s\-()]*\d{3}[\s\-()]*\d{2}[\s\-()]*\d{2}/);
       rows.push({
-        _k: key,
-        name,
-        category,
-        rating,
-        reviews,
-        phone: phoneM ? phoneM[0] : '',
-        address,
-        hours,
-        url,
+        _k: key, name, category, rating, reviews, phone: phoneM ? phoneM[0] : '', address, hours, url,
       });
     }
     return {
@@ -211,7 +204,6 @@ function injectedExtractRows() {
     };
   }
 
-  // Fallback: first visible HTML table
   const tbl = [...document.querySelectorAll('table')].find((t) => t.offsetParent !== null && t.querySelectorAll('tr').length >= 2);
   if (tbl) {
     const trs = [...tbl.querySelectorAll('tr')];
@@ -228,10 +220,13 @@ function injectedExtractRows() {
 
 function showToast(text) {
   const el = $('auth-toast');
-  el.textContent = text;
+  el.textContent = '';
+  el.append(svgIcon('check', 14), document.createTextNode(text));
   el.classList.remove('hidden');
   setTimeout(() => el.classList.add('hidden'), 4500);
 }
+
+const themeCtrl = mountThemeToggle($('btn-theme'), () => settings, (t) => { settings.theme = t; });
 
 const balanceCtrl = createBalanceController({
   balanceEl: $('balance-pill'),
@@ -240,19 +235,21 @@ const balanceCtrl = createBalanceController({
   getSettings: () => settings,
 });
 
-const modelCtrl = bindModelSelect(
-  $('model-select'),
-  () => settings,
-  (nextModel) => { settings.model = nextModel; }
-);
+const modelPicker = mountModelPicker({
+  container: $('model-picker'),
+  getSettings: () => settings,
+  onModelChange: (nextModel) => { settings.model = nextModel; },
+});
 
 const drawer = mountSettingsDrawer({
   container: $('settings-root'),
   settings,
   utmCampaign: EXT_SLUG,
-  onSave: (next) => {
+  onSave: (next, extraModels) => {
     settings = { ...settings, ...next };
-    modelCtrl.sync();
+    if (extraModels?.length) modelPicker.setExtraModels(extraModels);
+    themeCtrl.sync();
+    modelPicker.sync();
     authCard.sync();
     balanceCtrl.refresh();
     inspectTab();
@@ -263,15 +260,15 @@ const authCard = mountAuthCard({
   container: $('auth-card'),
   extSlug: EXT_SLUG,
   extLabel: 'Modelseed · Лиды и ИИ CSV',
-  headline: 'Войдите через Google или Яндекс для ИИ-скоринга лидов',
-  subtitle: 'Аккаунт Modelseed создастся автоматически (+200 бесплатных кредитов). ИИ найдёт лучшие сделки, отсортирует B2B-лиды и напишет оффер. Сбор CSV также доступен сразу.',
+  headline: 'ИИ-скоринг лидов и выгрузка CSV',
+  subtitle: 'Войдите через Google или Яндекс — аккаунт Modelseed и +200 бесплатных кредитов создадутся автоматически. Сбор CSV доступен сразу.',
   getSettings: () => settings,
   onConnected: async (partial) => {
     settings = { ...settings, ...partial };
     const bal = await balanceCtrl.refresh();
     const who = settings.accountEmail || settings.accountName || 'Modelseed';
-    const balTxt = bal ? ` · Баланс: ${bal.remainingCredits.toLocaleString('ru-RU')} кред.` : '';
-    showToast(`✓ Подключён аккаунт ${who}${balTxt}`);
+    const balTxt = bal ? ` · ${bal.remainingCredits.toLocaleString('ru-RU')} кред.` : '';
+    showToast(`Подключён аккаунт ${who}${balTxt}`);
   },
   onOpenSettings: () => drawer.open(settings),
 });
@@ -297,7 +294,7 @@ function renderTable() {
   $('table-card').classList.toggle('hidden', !hasData);
   if (!hasData) return;
 
-  $('visible-count').textContent = `Показано ${rows.length} из ${tableState.rows.length}`;
+  $('visible-count').textContent = `${rows.length} из ${tableState.rows.length}`;
   const tbl = $('preview-table');
   tbl.textContent = '';
 
@@ -317,7 +314,7 @@ function renderTable() {
     for (const col of previewCols) {
       const td = document.createElement('td');
       const val = String(row[col.key] || '');
-      td.textContent = val.length > 65 ? `${val.slice(0, 62)}…` : val;
+      td.textContent = val.length > 55 ? `${val.slice(0, 52)}…` : val;
       tr.appendChild(td);
     }
     tbody.appendChild(tr);
@@ -329,24 +326,26 @@ async function inspectTab() {
   const tab = await getActiveTab();
   const url = tab?.url || '';
   const privacy = checkUrlPrivacy(url, { mode: settings.privacyMode });
+  const dot = $('context-dot');
   if (privacy.blocked) {
-    $('tab-status').textContent = `⛔ 152-ФЗ: ${privacy.host || 'внутренняя страница'}`;
-    $('source-badge').textContent = 'Защищено';
-    $('source-badge').className = 'pill danger';
+    dot.className = 'context-dot danger';
+    $('tab-status').textContent = `152-ФЗ: ${privacy.host || 'внутренняя страница'}`;
+    $('source-badge').textContent = '152-ФЗ';
+    $('source-badge').className = 'badge danger';
     $('btn-collect').disabled = true;
     return null;
   }
   let parsed;
   try { parsed = new URL(url); } catch { return null; }
   const h = parsed.hostname.toLowerCase();
-  $('tab-status').textContent = `${h}${parsed.pathname.slice(0, 28)}`;
+  $('tab-status').textContent = `${h}${parsed.pathname.slice(0, 26)}`;
   $('btn-collect').disabled = false;
 
-  if (h.includes('avito.ru') || parsed.pathname.includes('/avito')) { $('source-badge').textContent = 'Avito ✓'; $('source-badge').className = 'pill ok'; }
-  else if (h.includes('2gis.') || parsed.pathname.includes('/2gis')) { $('source-badge').textContent = '2ГИС ✓'; $('source-badge').className = 'pill ok'; }
-  else if ((h.includes('yandex.') && parsed.pathname.startsWith('/maps')) || parsed.pathname.includes('/yandex-maps')) { $('source-badge').textContent = 'Яндекс Карты ✓'; $('source-badge').className = 'pill ok'; }
-  else if (h.includes('wildberries') || h.includes('ozon')) { $('source-badge').textContent = 'Маркетплейс ✓'; $('source-badge').className = 'pill ok'; }
-  else { $('source-badge').textContent = 'HTML-таблица'; $('source-badge').className = 'pill'; }
+  if (h.includes('avito.ru') || parsed.pathname.includes('/avito')) { dot.className = 'context-dot ok'; $('source-badge').textContent = 'Avito'; $('source-badge').className = 'badge ok'; }
+  else if (h.includes('2gis.') || parsed.pathname.includes('/2gis')) { dot.className = 'context-dot ok'; $('source-badge').textContent = '2ГИС'; $('source-badge').className = 'badge ok'; }
+  else if ((h.includes('yandex.') && parsed.pathname.startsWith('/maps')) || parsed.pathname.includes('/yandex-maps')) { dot.className = 'context-dot ok'; $('source-badge').textContent = 'Яндекс Карты'; $('source-badge').className = 'badge ok'; }
+  else if (h.includes('wildberries') || h.includes('ozon')) { dot.className = 'context-dot ok'; $('source-badge').textContent = 'Маркетплейс'; $('source-badge').className = 'badge ok'; }
+  else { dot.className = 'context-dot'; $('source-badge').textContent = 'Таблица'; $('source-badge').className = 'badge'; }
   return tab;
 }
 
@@ -359,7 +358,7 @@ $('btn-collect').addEventListener('click', async () => {
       func: injectedExtractRows,
     });
     if (!result || !result.rows.length) {
-      $('collect-note').textContent = 'На текущей странице не найдено карточек списка. Откройте выдачу поиска (Авито, 2ГИС, Яндекс Карты) и прокрутите список.';
+      $('collect-note').textContent = 'Карточки не найдены. Откройте выдачу поиска (Авито, 2ГИС, Яндекс Карты) и прокрутите список.';
       return;
     }
     if (tableState.source && tableState.source !== result.source) {
@@ -376,7 +375,7 @@ $('btn-collect').addEventListener('click', async () => {
         added++;
       }
     }
-    $('collect-note').textContent = `✓ ${result.source}: добавлено ${added} новых строк (всего уникальных: ${tableState.rows.length}). Можно скачать CSV или запустить ИИ-анализ ниже.`;
+    $('collect-note').textContent = `${result.source}: добавлено ${added} строк (всего ${tableState.rows.length}). Можно скачать CSV или запустить ИИ ниже.`;
     renderTable();
   } catch (err) {
     $('collect-note').textContent = `Ошибка сбора: ${err.message}`;
@@ -397,7 +396,7 @@ $('btn-export-csv').addEventListener('click', () => {
   if (!rows.length) return;
   const csv = buildCsv(tableState.columns, rows, { delimiter: ';', includeBom: true });
   triggerCsvDownload(csv, tableState.filename);
-  $('collect-note').textContent = `✓ Скачан CSV (${rows.length} строк, UTF-8 BOM — откроется в Excel без кракозябр).`;
+  $('collect-note').textContent = `Скачан CSV (${rows.length} строк, UTF-8 BOM для Excel).`;
 });
 
 $('btn-copy-tsv').addEventListener('click', async () => {
@@ -405,8 +404,12 @@ $('btn-copy-tsv').addEventListener('click', async () => {
   if (!rows.length) return;
   const tsv = buildCsv(tableState.columns, rows, { delimiter: '\t', includeBom: false });
   await navigator.clipboard.writeText(tsv);
-  $('btn-copy-tsv').textContent = '✓';
-  setTimeout(() => { $('btn-copy-tsv').textContent = '📋'; }, 1400);
+  $('btn-copy-tsv').textContent = '';
+  $('btn-copy-tsv').appendChild(svgIcon('check', 13));
+  setTimeout(() => {
+    $('btn-copy-tsv').textContent = '';
+    $('btn-copy-tsv').appendChild(svgIcon('copy', 13));
+  }, 1400);
 });
 
 async function runTableAi(kind, customQuery = '') {
@@ -419,12 +422,12 @@ async function runTableAi(kind, customQuery = '') {
 
   const compactCsv = buildCsv(tableState.columns, rows, { delimiter: ' | ', includeBom: false });
   const systemPrompt = customQuery
-    ? 'Ты — сильный аналитик таблиц, цен и B2B-лидов на рынке РФ. Отвечай строго по предоставленной таблице, кратко и структурированно на русском.'
+    ? 'Ты — аналитик таблиц, цен и B2B-лидов на рынке РФ. Отвечай строго по таблице, кратко и структурированно на русском.'
     : kind === 'deals'
-      ? 'Ты — аналитик рынка и цен (Авито / маркетплейсы РФ). По таблице объявлений выдели:\n## Медианная цена и разброс\n## ТОП-5 самых выгодных вариантов (с ценой и причиной)\n## Подозрительно дешёвые / риски'
+      ? 'Ты — аналитик рынка и цен (Авито / маркетплейсы РФ). Выдели:\n## Медианная цена и разброс\n## ТОП-5 самых выгодных вариантов\n## Подозрительные / риски'
       : kind === 'offer'
-        ? 'Ты — B2B-продажник на рынке РФ. По списку компаний составь:\n## 2 коротких неспамных сообщения для первого касания в Telegram / WhatsApp (до 450 симв.)\n## Персонализация для ТОП-3 компаний из таблицы (какой крючок упомянуть)'
-        : 'Ты — B2B-маркетолог и SDR. По таблице компаний из 2ГИС / Яндекс Карт:\n## Разбивка лидов на приоритет A / B (по рейтингу, отзывам, наличию телефона)\n## ТОП-5 самых перспективных компаний\n## Короткий шаблон первого касания';
+        ? 'Ты — B2B-продажник. По списку компаний напиши:\n## 2 коротких неспамных сообщения для Telegram / WhatsApp\n## Персонализация для ТОП-3 компаний'
+        : 'Ты — B2B-маркетолог и SDR. По таблице компаний из 2ГИС / Яндекс Карт:\n## Приоритет A / B (по рейтингу, отзывам, телефону)\n## ТОП-5 перспективных компаний\n## Короткий оффер для первого касания';
 
   const box = $('ai-box');
   box.classList.remove('hidden');
@@ -444,8 +447,8 @@ async function runTableAi(kind, customQuery = '') {
         {
           role: 'user',
           content: [
-            `ИСТОЧНИК: ${tableState.source} (строк в выборке: ${rows.length})`,
-            customQuery ? `ЗАДАЧА ПОЛЬЗОВАТЕЛЯ: ${customQuery}` : '',
+            `ИСТОЧНИК: ${tableState.source} (строк: ${rows.length})`,
+            customQuery ? `ЗАДАЧА: ${customQuery}` : '',
             `\n${compactCsv}`,
           ]
             .filter(Boolean)

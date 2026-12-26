@@ -1,6 +1,6 @@
-# Chrome Web Store & Microsoft Edge Add-ons — Комплект для публикации 4 расширений
+# Chrome Web Store & Microsoft Edge Add-ons — Комплект для публикации 6 расширений
 
-Один аккаунт Chrome Web Store ($5 разово) позволяет опубликовать все 4 расширения бесплатно; в Microsoft Edge Add-ons и Opera Add-ons публикация бесплатна ($0). Все 4 архива в `dist/store/*-store.zip` готовы к прямой загрузке без пересборки.
+Один аккаунт Chrome Web Store ($5 разово) позволяет опубликовать до 20 расширений (все 6 входят в этот разовый платёж); в Microsoft Edge Add-ons и Opera Add-ons публикация бесплатна ($0). Все 6 архивов в `dist/store/*-v0.3.0-store.zip` готовы к прямой загрузке без пересборки.
 
 > **Перед отправкой на модерацию:** опубликуйте текст `PRIVACY.md` по публичному HTTPS-адресу (например, `https://modelseed.dev/privacy-extension/` или ссылка на `PRIVACY.md` в публичном GitHub-репозитории) и укажите его в поле **Privacy Policy URL**.
 
@@ -18,8 +18,8 @@
 ---
 
 ## 1. `hh-letter-ai` — ИИ-письмо для hh.ru
-- **ZIP для магазина:** `dist/store/hh-letter-ai-v0.2.0-store.zip`
-- **ZIP офлайн (GitHub Release):** `dist/offline/hh-letter-ai-v0.2.0-offline.zip`
+- **ZIP для магазина:** `dist/store/hh-letter-ai-v0.3.0-store.zip`
+- **ZIP офлайн (GitHub Release):** `dist/offline/hh-letter-ai-v0.3.0-offline.zip`
 - **Категория:** Productivity
 - **Single Purpose Description (EN for reviewer):**
   > Generates tailored cover letter drafts and skill-match summaries for an open hh.ru vacancy using the user's locally saved resume, and optionally inserts the draft text into the visible cover letter field for manual user review and submission.
@@ -37,8 +37,8 @@
 ---
 
 ## 2. `wb-ozon-reviews-ai` — WB & Ozon: ИИ-разбор отзывов и карточек
-- **ZIP для магазина:** `dist/store/wb-ozon-reviews-ai-v0.2.0-store.zip`
-- **ZIP офлайн (GitHub Release):** `dist/offline/wb-ozon-reviews-ai-v0.2.0-offline.zip`
+- **ZIP для магазина:** `dist/store/wb-ozon-reviews-ai-v0.3.0-store.zip`
+- **ZIP офлайн (GitHub Release):** `dist/offline/wb-ozon-reviews-ai-v0.3.0-offline.zip`
 - **Категория:** Shopping
 - **Single Purpose Description (EN for reviewer):**
   > Summarizes visible product details and customer reviews on an open Wildberries or Ozon product page into buyer pros/cons verdicts or seller pain-point and listing SEO recommendations on user click.
@@ -55,8 +55,8 @@
 ---
 
 ## 3. `ru-leads-csv` — Экспорт Авито, 2ГИС и Яндекс Карт → CSV
-- **ZIP для магазина:** `dist/store/ru-leads-csv-v0.2.0-store.zip`
-- **ZIP офлайн (GitHub Release):** `dist/offline/ru-leads-csv-v0.2.0-offline.zip`
+- **ZIP для магазина:** `dist/store/ru-leads-csv-v0.3.0-store.zip`
+- **ZIP офлайн (GitHub Release):** `dist/offline/ru-leads-csv-v0.3.0-offline.zip`
 - **Категория:** Productivity / Workflow & Planning
 - **Single Purpose Description (EN for reviewer):**
   > Extracts visible listings or business directory cards from the user's currently open tab (Avito, 2GIS, Yandex Maps, marketplaces, or HTML tables) into a deduplicated Excel-compatible UTF-8 CSV file locally, with optional user-triggered AI scoring.
@@ -71,8 +71,8 @@
 ---
 
 ## 4. `modelseed-ai-browser` — Modelseed AI (Флагман)
-- **ZIP для магазина:** `dist/store/modelseed-ai-browser-v0.2.0-store.zip`
-- **ZIP офлайн (GitHub Release):** `dist/offline/modelseed-ai-browser-v0.2.0-offline.zip`
+- **ZIP для магазина:** `dist/store/modelseed-ai-browser-v0.3.0-store.zip`
+- **ZIP офлайн (GitHub Release):** `dist/offline/modelseed-ai-browser-v0.3.0-offline.zip`
 - **Категория:** Productivity
 - **Single Purpose Description (EN for reviewer):**
   > Provides an opt-in browser AI sidebar assistant and user-supervised active-tab page agent powered by the user's configured OpenAI-compatible API (Modelseed, BYOK, or local Ollama), with a built-in financial/government domain privacy shield.
@@ -85,3 +85,32 @@
   >   2) **Агент на странице:** ИИ видит интерактивные элементы открытой вкладки, помогает найти нужный раздел, заполнить поиск или собрать ответ. Все чувствительные действия (оплата, отправка, удаление) всегда требуют явного подтверждения пользователя.
   > • **152-ФЗ Щит приватности:** 58+ доменов банков РФ, Госуслуг, ФНС, 1С и криптобирж жёстко заблокированы (0 байт в ИИ).
   > • **Прозрачная цена:** баланс кредитов и точная стоимость каждого ответа в рублях видны прямо в панели (без дорогих подписок, СБП от 100 ₽).
+
+---
+
+## 5. `ru-study-ai` — ИИ-репетитор: разбор тестов, задач и скриншотов
+- **ZIP для магазина:** `dist/store/ru-study-ai-v0.3.0-store.zip`
+- **ZIP офлайн (GitHub Release):** `dist/offline/ru-study-ai-v0.3.0-offline.zip`
+- **Категория:** Education
+- **Single Purpose Description (EN for reviewer):**
+  > Helps students and professionals understand online quizzes, math/IT problems, and visible screen captures by generating step-by-step explanations and study notes in the browser side panel upon explicit user click.
+- **Описание магазина (RU):**
+  > Пошаговый ИИ-репетитор прямо в боковой панели Chrome, Яндекс Браузера и Edge.
+  > • Читает вопрос и варианты ответа с открытой учебной страницы или по **скриншоту экрана (Vision-модели для формул, графиков и схем)**.
+  > • Режимы: Общий / Математика и IT / Медицина НМО / Английский язык.
+  > • Вход в 1 клик через Google или Яндекс (+200 бесплатных кредитов Modelseed), выбор любых моделей (GPT-6.3 Astra, Claude Opus 5.6, Gemini 4 Carbon, DeepSeek V4 Pro).
+
+---
+
+## 6. `ru-translate-ai` — ИИ-переводчик страниц и пересказ YouTube
+- **ZIP для магазина:** `dist/store/ru-translate-ai-v0.3.0-store.zip`
+- **ZIP офлайн (GitHub Release):** `dist/offline/ru-translate-ai-v0.3.0-offline.zip`
+- **Категория:** Productivity
+- **Single Purpose Description (EN for reviewer):**
+  > Translates visible webpage paragraphs inline (bilingual mode), translates selected text fragments, and summarizes open YouTube videos or long articles in the browser side panel on explicit user click.
+- **Описание магазина (RU):**
+  > Двуязычный ИИ-переводчик сайтов (замена DeepL без VPN) + мгновенный пересказ видео YouTube и длинных статей.
+  > • **Встроенный перевод на странице:** добавляет естественный русский перевод под каждый абзац оригинала в 1 клик (и так же в 1 клик скрывает).
+  > • **Перевод выделений и PDF-фрагментов** на русский, английский, китайский и казахский.
+  > • **Пересказ YouTube и статей:** главная суть, тезисы и таймкоды за 5 секунд.
+  > • Вход через Google / Яндекс (+200 кредитов Modelseed) и выбор любой модели прямо на главном экране.

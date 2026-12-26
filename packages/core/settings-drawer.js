@@ -1,9 +1,11 @@
 /**
- * Shared reusable Settings Drawer UI controller across all 4 extensions.
+ * Shared Obsidian Glass Settings Drawer across all 6 Modelseed extensions (zero emojis).
  */
 import { PROVIDER_PRESETS, CURATED_MODELS, fetchModels, normalizeBaseUrl } from './api-client.js';
-import { buildWalletUrl } from './auth-flow.js';
+import { buildWalletUrl, buildSignupUrl } from './auth-flow.js';
 import { ensureHostPermission, saveSettings } from './chrome-helpers.js';
+import { svgIcon } from './icons.js';
+import { applyTheme } from './modelseed-ui.js';
 
 export function mountSettingsDrawer({
   container,
@@ -23,48 +25,80 @@ export function mountSettingsDrawer({
 
   const header = document.createElement('div');
   header.className = 'drawer-header';
-  const title = document.createElement('span');
-  title.textContent = '⚙️ Настройки API и приватности';
+  const titleWrap = document.createElement('span');
+  titleWrap.className = 'row';
+  titleWrap.append(svgIcon('settings', 15), document.createTextNode('Настройки'));
   const closeBtn = document.createElement('button');
   closeBtn.className = 'icon-btn';
   closeBtn.type = 'button';
-  closeBtn.textContent = '✕';
-  header.append(title, closeBtn);
+  closeBtn.appendChild(svgIcon('x', 15));
+  header.append(titleWrap, closeBtn);
 
   const body = document.createElement('div');
   body.className = 'drawer-body';
 
-  // Connected Modelseed account card (top of settings)
+  // Connected Modelseed account summary
   const accountCard = document.createElement('div');
-  accountCard.className = 'account-box stack';
+  accountCard.className = 'account-box stack-sm';
   const accountTitle = document.createElement('div');
-  accountTitle.style.fontWeight = '700';
+  accountTitle.style.fontWeight = '650';
   accountTitle.style.fontSize = '12.5px';
   const accountMeta = document.createElement('div');
   accountMeta.className = 'meta-note';
   const accountActions = document.createElement('div');
   accountActions.className = 'row wrap';
+  accountActions.style.marginTop = '4px';
+
   const walletBtn = document.createElement('a');
   walletBtn.className = 'btn primary sm';
   walletBtn.href = buildWalletUrl(utmCampaign, 'settings_drawer');
   walletBtn.target = '_blank';
   walletBtn.rel = 'noopener noreferrer';
-  walletBtn.textContent = '💳 Пополнить баланс (СБП / USDT) →';
+  walletBtn.append(svgIcon('wallet', 14), document.createTextNode('Пополнить баланс'), svgIcon('arrowUpRight', 13));
+
   const logoutBtn = document.createElement('button');
   logoutBtn.type = 'button';
   logoutBtn.className = 'btn sm';
-  logoutBtn.textContent = 'Выйти';
+  logoutBtn.append(svgIcon('logout', 13), document.createTextNode('Выйти'));
+
   accountActions.append(walletBtn, logoutBtn);
   accountCard.append(accountTitle, accountMeta, accountActions);
   body.appendChild(accountCard);
 
-  // Provider select
+  // Theme segmented control
+  const themeGroup = document.createElement('div');
+  const themeLabel = document.createElement('span');
+  themeLabel.className = 'label';
+  themeLabel.textContent = 'Тема оформления';
+  const themeSeg = document.createElement('div');
+  themeSeg.className = 'segmented';
+  const darkBtn = document.createElement('button');
+  darkBtn.type = 'button';
+  darkBtn.className = 'seg-btn';
+  darkBtn.append(svgIcon('moon', 13), document.createTextNode('Obsidian'));
+  const lightBtn = document.createElement('button');
+  lightBtn.type = 'button';
+  lightBtn.className = 'seg-btn';
+  lightBtn.append(svgIcon('sun', 13), document.createTextNode('Светлая'));
+  themeSeg.append(darkBtn, lightBtn);
+  themeGroup.append(themeLabel, themeSeg);
+  body.appendChild(themeGroup);
+
+  let selectedTheme = settings.theme || 'dark';
+  const syncThemeUi = () => {
+    darkBtn.classList.toggle('active', selectedTheme !== 'light');
+    lightBtn.classList.toggle('active', selectedTheme === 'light');
+  };
+  darkBtn.addEventListener('click', () => { selectedTheme = 'dark'; applyTheme('dark'); syncThemeUi(); });
+  lightBtn.addEventListener('click', () => { selectedTheme = 'light'; applyTheme('light'); syncThemeUi(); });
+
+  // Provider
   const provGroup = document.createElement('div');
   const provLabel = document.createElement('label');
   provLabel.className = 'label';
-  provLabel.textContent = 'Провайдер / шлюз';
+  provLabel.textContent = 'Провайдер API';
   const provSelect = document.createElement('select');
-  provSelect.className = 'select';
+  provSelect.className = 'native-select';
   for (const preset of Object.values(PROVIDER_PRESETS)) {
     const opt = document.createElement('option');
     opt.value = preset.id;
@@ -88,7 +122,7 @@ export function mountSettingsDrawer({
   const keyGroup = document.createElement('div');
   const keyLabel = document.createElement('label');
   keyLabel.className = 'label';
-  keyLabel.textContent = 'API-ключ (хранится только локально на вашем ПК)';
+  keyLabel.textContent = 'API-ключ (хранится только локально)';
   const keyInput = document.createElement('input');
   keyInput.className = 'input';
   keyInput.type = 'password';
@@ -97,30 +131,31 @@ export function mountSettingsDrawer({
   keyHint.className = 'meta-note';
   keyHint.style.marginTop = '5px';
   const signupLink = document.createElement('a');
-  signupLink.href = `https://console.modelseed.dev/sign-up?tool=${encodeURIComponent(utmCampaign)}&utm_source=chrome_ext&utm_medium=settings&utm_campaign=${encodeURIComponent(utmCampaign)}`;
+  signupLink.href = buildSignupUrl(utmCampaign, 'settings');
   signupLink.target = '_blank';
   signupLink.rel = 'noopener noreferrer';
-  signupLink.textContent = 'Получить 200+ бесплатных кредитов (СБП / без VPN) →';
+  signupLink.style.color = 'var(--lime)';
+  signupLink.textContent = 'Получить 200+ бесплатных кредитов Modelseed →';
   keyHint.appendChild(signupLink);
   keyGroup.append(keyLabel, keyInput, keyHint);
 
-  // Model selector + refresh
+  // Model + /v1/models refresh
   const modelGroup = document.createElement('div');
   const modelRow = document.createElement('div');
   modelRow.className = 'row between';
+  modelRow.style.marginBottom = '5px';
   const modelLabel = document.createElement('label');
   modelLabel.className = 'label';
   modelLabel.style.marginBottom = '0';
-  modelLabel.textContent = 'Модель ИИ';
+  modelLabel.textContent = 'Модель по умолчанию';
   const refreshModelsBtn = document.createElement('button');
   refreshModelsBtn.type = 'button';
-  refreshModelsBtn.className = 'btn sm';
-  refreshModelsBtn.textContent = '↻ /v1/models';
+  refreshModelsBtn.className = 'btn xs';
+  refreshModelsBtn.append(svgIcon('refresh', 12), document.createTextNode('/v1/models'));
   modelRow.append(modelLabel, refreshModelsBtn);
 
   const modelSelect = document.createElement('select');
-  modelSelect.className = 'select';
-  modelSelect.style.marginTop = '4px';
+  modelSelect.className = 'native-select';
   const populateModels = (extraIds = []) => {
     const currentVal = modelSelect.value || settings.model;
     modelSelect.textContent = '';
@@ -128,7 +163,7 @@ export function mountSettingsDrawer({
     for (const m of CURATED_MODELS) {
       const opt = document.createElement('option');
       opt.value = m.id;
-      opt.textContent = `${m.name} · ${m.tag}`;
+      opt.textContent = `${m.name} — ${m.tag}`;
       modelSelect.appendChild(opt);
       seen.add(m.id);
     }
@@ -153,20 +188,27 @@ export function mountSettingsDrawer({
 
   body.append(provGroup, urlGroup, keyGroup, modelGroup);
 
-  // Optional 152-FZ shield controls
+  // 152-FZ Shield
   let privacySelect = null;
   let extraDomainsInput = null;
   if (showPrivacyOptions) {
     const privCard = document.createElement('div');
-    privCard.className = 'card stack';
-    const privTitle = document.createElement('div');
-    privTitle.className = 'section-title';
-    privTitle.textContent = '🛡️ 152-ФЗ щит банков и Госуслуг';
+    privCard.className = 'account-box stack-sm';
+    const privHead = document.createElement('div');
+    privHead.className = 'row';
+    privHead.style.marginBottom = '2px';
+    const shieldSvg = svgIcon('shield', 14);
+    shieldSvg.style.color = 'var(--lime)';
+    const privTitle = document.createElement('span');
+    privTitle.className = 'eyebrow';
+    privTitle.textContent = '152-ФЗ щит банков и Госуслуг';
+    privHead.append(shieldSvg, privTitle);
+
     privacySelect = document.createElement('select');
-    privacySelect.className = 'select';
+    privacySelect.className = 'native-select';
     [
       ['strict', 'Строгий (58+ банков РФ, Госуслуги, 1С, криптобиржи)'],
-      ['paranoid', 'Максимальный (+ блокировать личную почту и мессенджеры)'],
+      ['paranoid', 'Максимальный (+ личная почта и мессенджеры)'],
     ].forEach(([val, lbl]) => {
       const o = document.createElement('option');
       o.value = val;
@@ -175,27 +217,27 @@ export function mountSettingsDrawer({
     });
     const extraLbl = document.createElement('label');
     extraLbl.className = 'label';
-    extraLbl.textContent = 'Доп. запрещённые домены (через запятую)';
+    extraLbl.style.marginTop = '4px';
+    extraLbl.textContent = 'Дополнительные запрещённые домены';
     extraDomainsInput = document.createElement('input');
     extraDomainsInput.className = 'input';
     extraDomainsInput.placeholder = 'my-erp.local, corp.ru';
-    privCard.append(privTitle, privacySelect, extraLbl, extraDomainsInput);
+    privCard.append(privHead, privacySelect, extraLbl, extraDomainsInput);
     body.appendChild(privCard);
   }
 
-  // Optional Agent confirmation policy
   let agentAutoCheck = null;
   if (showAgentOptions) {
     const agCard = document.createElement('div');
-    agCard.className = 'card row';
+    agCard.className = 'account-box';
+    const lbl = document.createElement('label');
+    lbl.className = 'check-row';
     agentAutoCheck = document.createElement('input');
     agentAutoCheck.type = 'checkbox';
-    agentAutoCheck.id = 'agent-auto-safe';
-    const agLbl = document.createElement('label');
-    agLbl.htmlFor = 'agent-auto-safe';
-    agLbl.style.fontSize = '12px';
-    agLbl.textContent = 'Выполнять безопасные шаги (скролл/чтение) автоматически; оплату, отправку и удаление всегда спрашивать';
-    agCard.append(agentAutoCheck, agLbl);
+    const span = document.createElement('span');
+    span.textContent = 'Выполнять чтение/скролл автоматически; оплату, отправку и удаление всегда подтверждать';
+    lbl.append(agentAutoCheck, span);
+    agCard.appendChild(lbl);
     body.appendChild(agCard);
   }
 
@@ -213,22 +255,22 @@ export function mountSettingsDrawer({
   container.appendChild(backdrop);
 
   const syncFromState = (s) => {
+    selectedTheme = s.theme || 'dark';
+    syncThemeUi();
     const hasKey = Boolean(String(s.apiKey || '').trim());
     if (s.provider === 'ollama') {
-      accountTitle.textContent = '🖥️ Локальный режим Ollama';
-      accountMeta.textContent = 'Запросы идут напрямую на ваш ПК (без облачного аккаунта).';
+      accountTitle.textContent = 'Локальный режим Ollama';
+      accountMeta.textContent = 'Запросы выполняются напрямую на вашем компьютере.';
       logoutBtn.classList.add('hidden');
     } else if (hasKey) {
-      accountTitle.textContent = s.accountName
-        ? `✓ Аккаунт Modelseed: ${s.accountName}`
-        : '✓ Аккаунт Modelseed подключён';
+      accountTitle.textContent = s.accountName ? s.accountName : 'Аккаунт Modelseed подключён';
       accountMeta.textContent = s.accountEmail
         ? `${s.accountEmail} · API-ключ сохранён локально`
-        : 'API-ключ активен (sk-•••). Пополняйте баланс в личном кабинете Modelseed.';
+        : 'API-ключ активен (sk-•••). Пополняйте баланс на console.modelseed.dev.';
       logoutBtn.classList.remove('hidden');
     } else {
       accountTitle.textContent = 'Аккаунт Modelseed не подключён';
-      accountMeta.textContent = 'Войдите через Google или Яндекс на главном экране или введите API-ключ ниже.';
+      accountMeta.textContent = 'Войдите через Google / Яндекс на главном экране или укажите ключ ниже.';
       logoutBtn.classList.add('hidden');
     }
     provSelect.value = s.provider || 'modelseed-ru';
@@ -261,8 +303,9 @@ export function mountSettingsDrawer({
     if (preset && preset.baseUrl) urlInput.value = preset.baseUrl;
   });
 
+  let fetchedExtraModels = [];
   refreshModelsBtn.addEventListener('click', async () => {
-    statusMsg.textContent = 'Загружаю список моделей...';
+    statusMsg.textContent = 'Загружаю список моделей…';
     try {
       const baseUrl = normalizeBaseUrl(urlInput.value);
       const granted = await ensureHostPermission(baseUrl);
@@ -271,10 +314,11 @@ export function mountSettingsDrawer({
         return;
       }
       const list = await fetchModels({ baseUrl, apiKey: keyInput.value.trim() });
+      fetchedExtraModels = list;
       populateModels(list);
       statusMsg.textContent = `Загружено моделей: ${list.length}`;
     } catch (err) {
-      statusMsg.textContent = `Ошибка загрузки моделей: ${err.message}`;
+      statusMsg.textContent = `Ошибка загрузки: ${err.message}`;
     }
   });
 
@@ -282,7 +326,7 @@ export function mountSettingsDrawer({
     const baseUrl = normalizeBaseUrl(urlInput.value) || PROVIDER_PRESETS['modelseed-ru'].baseUrl;
     const granted = await ensureHostPermission(baseUrl);
     if (!granted) {
-      statusMsg.textContent = 'Разрешите доступ к выбранному API-домену, чтобы отправлять запросы.';
+      statusMsg.textContent = 'Разрешите доступ к выбранному API-домену.';
       return;
     }
     const next = {
@@ -290,14 +334,15 @@ export function mountSettingsDrawer({
       baseUrl,
       apiKey: keyInput.value.trim(),
       model: modelSelect.value,
+      theme: selectedTheme,
       ...(privacySelect ? { privacyMode: privacySelect.value } : {}),
       ...(extraDomainsInput ? { extraBlockedDomains: extraDomainsInput.value.trim() } : {}),
       ...(agentAutoCheck ? { agentAutoSafe: agentAutoCheck.checked } : {}),
     };
     await saveSettings(next);
-    statusMsg.textContent = '✓ Сохранено';
-    onSave?.(next);
-    setTimeout(() => backdrop.classList.add('hidden'), 260);
+    statusMsg.textContent = 'Сохранено';
+    onSave?.(next, fetchedExtraModels);
+    setTimeout(() => backdrop.classList.add('hidden'), 220);
   });
 
   closeBtn.addEventListener('click', () => backdrop.classList.add('hidden'));
