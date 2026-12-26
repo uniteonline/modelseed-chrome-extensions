@@ -18,6 +18,12 @@ import {
   parseSseDataLine,
   streamChatCompletion,
 } from '../packages/core/api-client.js';
+import {
+  buildExtensionLoginUrl,
+  buildWalletUrl,
+  pollExtensionOAuth,
+  startExtensionOAuth,
+} from '../packages/core/auth-flow.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const EXT_SLUGS = ['hh-letter-ai', 'wb-ozon-reviews-ai', 'ru-leads-csv', 'modelseed-ai-browser'];
@@ -149,10 +155,23 @@ test('all 4 extensions satisfy Chrome Web Store MV3, minimal permissions & zero-
     const dir = join(ROOT, 'extensions', slug);
     const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
     assert.equal(manifest.manifest_version, 3, `${slug} must use MV3`);
+    assert.equal(manifest.version, '0.2.0', `${slug} must be v0.2.0`);
     assert.ok(!manifest.host_permissions.includes('<all_urls>'), `${slug} must not request <all_urls>`);
+    assert.ok(manifest.host_permissions.includes('https://console.modelseed.dev/*'), `${slug} must allow console.modelseed.dev for OAuth`);
+    assert.ok(manifest.host_permissions.includes('https://ruapi.modelseed.dev/*'), `${slug} must allow ruapi.modelseed.dev`);
     assert.ok(manifest.permissions.includes('activeTab'), `${slug} must use activeTab`);
     assert.ok(manifest.permissions.includes('sidePanel'), `${slug} must use sidePanel`);
     assert.equal(manifest.content_security_policy.extension_pages, "script-src 'self'; object-src 'self';");
+
+    // Verify all 4 extensions have Auth Card, Balance Pill, Top-Up Link, and Main-Screen Model Selector
+    const html = readFileSync(join(dir, 'sidepanel', 'index.html'), 'utf8');
+    assert.ok(html.includes('id="auth-card"'), `${slug} missing 1-click Google/Yandex auth card`);
+    assert.ok(html.includes('id="balance-pill"'), `${slug} missing balance pill`);
+    assert.ok(html.includes('id="btn-topup"'), `${slug} missing direct external top-up button`);
+    assert.ok(
+      html.includes('id="model-select"') || html.includes('id="quick-model"'),
+      `${slug} missing main-screen model selector`
+    );
 
     for (const icon of Object.values(manifest.icons)) {
       assert.ok(existsSync(join(dir, icon)), `${slug} missing ${icon}`);
@@ -182,4 +201,69 @@ test('all 4 extensions satisfy Chrome Web Store MV3, minimal permissions & zero-
     };
     scanJs(dir);
   }
+});
+
+test('1-click Google/Yandex OAuth device flow starts, builds Modelseed login URL, polls, and acknowledges cleanly', async () => {
+  const walletUrl = buildWalletUrl('hh-letter-ai', 'topbar');
+  assert.match(walletUrl, /^https:\/\/console\.modelseed\.dev\/wallet\?.*utm_campaign=hh-letter-ai/);
+
+  const opened = [];
+  const started = await startExtensionOAuth({
+    provider: 'yandex',
+    extSlug: 'wb-ozon-reviews-ai',
+    extLabel: 'Modelseed · WB & Ozon ИИ',
+    openTab: async (url) => { opened.push(url); },
+    fetcher: async (url, init) => {
+      assert.equal(url, 'https://console.modelseed.dev/api/installer/device/start');
+      const body = JSON.parse(init.body);
+      assert.equal(body.platform, 'chrome-extension');
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          data: { device_code: 'd'.repeat(43), user_code: 'ABCDE-FGHIJ', interval: 5, expires_in: 600 },
+        }),
+      };
+    },
+  });
+  assert.equal(started.userCode, 'ABCDE-FGHIJ');
+  assert.equal(opened.length, 1);
+  assert.match(opened[0], /^https:\/\/console\.modelseed\.dev\/api\/installer\/desktop\/login\?/);
+  assert.match(opened[0], /provider=yandex/);
+  assert.match(opened[0], /platform=chrome-extension/);
+  assert.match(opened[0], /ext=wb-ozon-reviews-ai/);
+
+  let polls = 0;
+  let acked = false;
+  const completed = await pollExtensionOAuth({
+    deviceCode: started.deviceCode,
+    sleep: async () => {},
+    fetcher: async (url) => {
+      if (url.endsWith('/ack')) {
+        acked = true;
+        return { ok: true, status: 200, json: async () => ({ success: true }) };
+      }
+      polls++;
+      if (polls === 1) return { ok: true, status: 202, json: async () => ({ success: true, data: { state: 'pending' } }) };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          data: {
+            state: 'approved',
+            device_id: 'dev1',
+            api_key: 'sk-ext-test-1234567890',
+            account: { id: 7, display_name: 'Ivan', email: 'ivan@yandex.ru' },
+          },
+        }),
+      };
+    },
+  });
+  assert.equal(polls, 2);
+  assert.equal(completed.apiKey, 'sk-ext-test-1234567890');
+  assert.equal(completed.account.email, 'ivan@yandex.ru');
+  assert.equal(acked, true);
+  assert.match(buildExtensionLoginUrl({ provider: 'google', state: 's'.repeat(43), userCode: 'ABCDE-FGHIJ', extSlug: 'ru-leads-csv' }), /provider=google/);
 });

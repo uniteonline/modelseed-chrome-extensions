@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Экспорт Авито / 2ГИС / Яндекс Карт → CSV</title>
+  <title>Лиды и ИИ-анализ (Авито / 2ГИС / Карты) · Modelseed</title>
   <link rel="stylesheet" href="../core/ui-base.css" />
   <style>
     :root {
@@ -18,12 +18,13 @@
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <img src="../icons/icon32.png" alt="RU Leads CSV" />
-        <span class="brand-title">Авито / 2ГИС / Карты → CSV</span>
+        <img src="../icons/icon32.png" alt="RU Leads AI" />
+        <span class="brand-title">Лиды и ИИ · CSV</span>
       </div>
       <div class="topbar-actions">
-        <span id="count-pill" class="pill ok">0 строк</span>
-        <button id="btn-settings" class="icon-btn" type="button" title="Настройки ИИ (опционально)">⚙️</button>
+        <a id="balance-pill" class="pill hidden" target="_blank" rel="noopener noreferrer"></a>
+        <a id="btn-topup" class="topup-pill" target="_blank" rel="noopener noreferrer">+ Пополнить</a>
+        <button id="btn-settings" class="icon-btn" type="button" title="Настройки аккаунта и API">⚙️</button>
       </div>
     </header>
 
@@ -33,8 +34,14 @@
     </div>
 
     <main class="main-scroll">
+      <div id="auth-toast" class="toast-bar hidden"></div>
+      <div id="auth-card"></div>
+
       <div class="card stack">
-        <div class="meta-note">Сбор и выгрузка в Excel CSV работают <strong>100% бесплатно без API-ключа</strong>. Открывайте страницу, жмите «Собрать» — при переходе на 2-ю страницу новые строки добавятся без дублей.</div>
+        <div class="row between">
+          <span class="section-title" style="margin:0;">1. Сбор таблицы и экспорт CSV</span>
+          <span id="count-pill" class="pill ok">0 строк</span>
+        </div>
         <div class="row">
           <button id="btn-collect" class="btn primary block" type="button">➕ Собрать с текущей страницы</button>
           <button id="btn-clear" class="btn sm" type="button" title="Очистить собранную таблицу">🗑️</button>
@@ -43,10 +50,10 @@
           <input id="filter-input" class="input" placeholder="Фильтр по названию, городу, рубрике или цене…" />
         </div>
         <div class="row">
-          <button id="btn-export-csv" class="btn block" type="button" disabled>📥 Скачать CSV для Excel (UTF-8)</button>
-          <button id="btn-copy-tsv" class="btn sm" type="button" disabled title="Копировать таблицу для вставки в Google Sheets / Excel">📋</button>
+          <button id="btn-export-csv" class="btn block" type="button" disabled>📥 Скачать CSV (Excel UTF-8)</button>
+          <button id="btn-copy-tsv" class="btn sm" type="button" disabled title="Копировать таблицу для Google Sheets / Excel">📋</button>
         </div>
-        <div id="collect-note" class="meta-note"></div>
+        <div id="collect-note" class="meta-note">Откройте выдачу Авито, 2ГИС, Яндекс Карт или маркетплейса и нажмите «Собрать» — дубли удаляются автоматически.</div>
       </div>
 
       <div id="table-card" class="card stack hidden">
@@ -61,21 +68,33 @@
 
       <div class="card stack">
         <div class="row between">
-          <span class="section-title" style="margin:0;">✨ ИИ-анализ таблицы (опционально)</span>
+          <span class="section-title" style="margin:0;">2. ✨ ИИ-анализ лидов и цен</span>
           <span id="ai-cost-pill" class="pill ok hidden"></span>
         </div>
-        <div class="meta-note">Найдёт самые выгодные объявления / отфильтрует B2B-лиды и напишет короткий оффер для первого касания (через Modelseed или Ollama).</div>
+
+        <div class="model-strip">
+          <label for="model-select" class="model-strip-label">🤖 Модель</label>
+          <select id="model-select" class="select"></select>
+        </div>
+
         <div class="row wrap">
-          <button id="btn-ai-deals" class="chip" type="button" disabled>💰 Найти лучшие цены / сделки</button>
-          <button id="btn-ai-leads" class="chip" type="button" disabled>🎯 Скоринг B2B-лидов + оффер</button>
+          <button id="btn-ai-deals" class="chip" type="button" disabled>💰 Лучшие цены / сделки</button>
+          <button id="btn-ai-leads" class="chip" type="button" disabled>🎯 Скоринг B2B-лидов</button>
+          <button id="btn-ai-offer" class="chip" type="button" disabled>✉️ Оффер для касания</button>
           <button id="btn-ai-stop" class="btn danger sm hidden" type="button">Стоп</button>
         </div>
+
+        <div class="row">
+          <input id="ai-custom-input" class="input" placeholder="Свой ИИ-запрос по таблице (напр. отбери с рейтингом ≥ 4.7)…" />
+          <button id="btn-ai-custom" class="btn primary sm" type="button" disabled>➤</button>
+        </div>
+
         <div id="ai-box" class="output-box hidden"></div>
       </div>
     </main>
 
     <footer class="footer-link">
-      🛡️ 152-ФЗ: банки и Госуслуги заблокированы · <a href="https://console.modelseed.dev/sign-up?tool=ru-leads-csv&utm_source=chrome_ext&utm_campaign=ru-leads-csv" target="_blank" rel="noopener noreferrer">200 бесплатных ИИ-кредитов Modelseed</a>
+      🛡️ 152-ФЗ активна · <a href="https://console.modelseed.dev/wallet?utm_source=chrome_ext&utm_medium=footer&utm_campaign=ru-leads-csv" target="_blank" rel="noopener noreferrer">Modelseed · Пополнить баланс (СБП / USDT)</a>
     </footer>
   </div>
   <div id="settings-root"></div>

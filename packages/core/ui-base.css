@@ -93,7 +93,7 @@ a:hover { text-decoration: underline; }
   color: var(--muted);
   white-space: nowrap;
 }
-.pill.ok { color: var(--accent-2); border-color: rgba(16, 185, 129, 0.38); background: var(--accent-soft); }
+.pill.ok { color: #34d399; border-color: rgba(16, 185, 129, 0.42); background: rgba(16, 185, 129, 0.14); }
 .pill.warn { color: #fbbf24; border-color: rgba(245, 158, 11, 0.4); background: var(--warn-soft); }
 .pill.danger { color: #fda4af; border-color: rgba(244, 63, 94, 0.45); background: var(--danger-soft); }
 
@@ -317,9 +317,15 @@ a:hover { text-decoration: underline; }
   flex-shrink: 0;
 }
 
+/* Sleek dark scrollbar for Windows/macOS side panels */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #263345; border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: #36475f; }
+
 /* Data table preview for CSV exporter */
 .table-wrap {
-  max-height: 280px;
+  max-height: 175px;
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: 9px;
@@ -411,4 +417,164 @@ a:hover { text-decoration: underline; }
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+/* Topbar direct top-up pill button */
+.topup-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--accent-2);
+  white-space: nowrap;
+  text-decoration: none;
+  transition: filter 0.15s, background 0.15s;
+}
+.topup-pill:hover {
+  text-decoration: none;
+  filter: brightness(1.12);
+}
+
+/* Inline model picker strip */
+.model-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.model-strip-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.model-strip .select {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  font-size: 12px;
+  background: var(--bg);
+}
+
+/* 1-click Google & Yandex OAuth Auth Card */
+.auth-card {
+  gap: 9px;
+}
+.auth-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+.auth-btn-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.oauth-btn {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+.oauth-google {
+  background: #ffffff;
+  color: #111827;
+  border-color: #d1d5db;
+}
+.oauth-google:hover:not(:disabled) {
+  background: #f3f4f6;
+  border-color: #9ca3af;
+}
+.oauth-yandex {
+  background: #1c1917;
+  color: #ffffff;
+  border-color: rgba(252, 63, 29, 0.55);
+}
+.oauth-yandex:hover:not(:disabled) {
+  background: #27211e;
+  border-color: #fc3f1d;
+}
+.oauth-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.badge-google {
+  background: #4285f4;
+  color: #ffffff;
+}
+.badge-yandex {
+  background: #fc3f1d;
+  color: #ffffff;
+}
+.auth-wait {
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px dashed rgba(16, 185, 129, 0.45);
+}
+.auth-wait-msg {
+  font-size: 11.5px;
+  color: var(--text);
+  line-height: 1.45;
+}
+.auth-error {
+  font-size: 11.5px;
+  color: #fda4af;
+  background: var(--danger-soft);
+  border: 1px solid rgba(244, 63, 94, 0.4);
+  border-radius: 8px;
+  padding: 6px 9px;
+}
+.auth-alt-row {
+  padding-top: 2px;
+}
+.link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.link-btn:hover {
+  color: var(--text);
+}
+
+/* Connected account summary inside Settings Drawer */
+.account-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+}
+
+/* Brief toast feedback */
+.toast-bar {
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--accent-2);
 }

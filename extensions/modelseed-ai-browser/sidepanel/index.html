@@ -14,9 +14,10 @@
         <span class="brand-title">Modelseed AI</span>
       </div>
       <div class="topbar-actions">
-        <a id="balance-pill" class="pill hidden" href="https://console.modelseed.dev/wallet?utm_source=chrome_ext&utm_campaign=modelseed-ai-browser" target="_blank" rel="noopener noreferrer" title="Пополнить баланс (СБП / USDT)"></a>
+        <a id="balance-pill" class="pill hidden" target="_blank" rel="noopener noreferrer"></a>
+        <a id="btn-topup" class="topup-pill" target="_blank" rel="noopener noreferrer">+ Пополнить</a>
         <button id="btn-clear-chat" class="icon-btn" type="button" title="Новый диалог">🗑️</button>
-        <button id="btn-settings" class="icon-btn" type="button" title="Настройки API и 152-ФЗ">⚙️</button>
+        <button id="btn-settings" class="icon-btn" type="button" title="Настройки аккаунта и 152-ФЗ">⚙️</button>
       </div>
     </header>
 
@@ -33,14 +34,8 @@
     </div>
 
     <main id="chat-feed" class="main-scroll">
-      <div id="no-key-card" class="card accent hidden stack">
-        <div><strong>Claude 5.6, GPT-6, DeepSeek V4.1 и Gemini 4 без VPN</strong></div>
-        <div class="meta-note">Оплата только за реальные токены (~0,05–0,20 ₽ за запрос, СБП от 100 ₽). Получите 200+ бесплатных кредитов или подключите локальный Ollama.</div>
-        <div class="row">
-          <a class="btn primary sm" href="https://console.modelseed.dev/sign-up?tool=modelseed-ai-browser&utm_source=chrome_ext&utm_medium=sidebar&utm_campaign=modelseed-ai-browser" target="_blank" rel="noopener noreferrer">Получить 200 кредитов →</a>
-          <button id="btn-open-settings-cta" class="btn sm" type="button">Ввести API-ключ</button>
-        </div>
-      </div>
+      <div id="auth-toast" class="toast-bar hidden"></div>
+      <div id="auth-card"></div>
 
       <div id="privacy-block-card" class="card danger hidden stack">
         <div><strong>⛔ Страница защищена щитом 152-ФЗ</strong></div>
@@ -49,12 +44,17 @@
 
       <div id="welcome-card" class="card stack">
         <div id="welcome-title"><strong>Готов помочь с текущей вкладкой</strong></div>
-        <div id="welcome-desc" class="meta-note">В режиме «Чат + Страница» быстро резюмирует, переводит и отвечает по контексту. В режиме «Агент на странице» сам кликает, заполняет формы, листает и извлекает ответ с подтверждением опасных действий.</div>
+        <div id="welcome-desc" class="meta-note">В режиме «Чат + Страница» быстро резюмирует, переводит и отвечает по контексту. В режиме «Агент на странице» сам кликает, заполняет формы, листает и отвечает на вопрос с подтверждением опасных шагов.</div>
         <div id="quick-chips" class="row wrap">
           <button class="chip" data-quick="summarize" type="button">⚡ Резюме страницы</button>
           <button class="chip" data-quick="translate" type="button">🌐 Перевод RU ↔ EN</button>
           <button class="chip" data-quick="facts" type="button">📋 Извлечь цены и факты</button>
           <button class="chip" data-quick="explain" type="button">💡 Объяснить простыми словами</button>
+        </div>
+        <div id="agent-chips" class="row wrap hidden">
+          <button class="chip" data-agent="Открой раздел Тарифы или Цены на этой странице и выпиши все условия и стоимость." type="button">🔍 Найти цены и тарифы</button>
+          <button class="chip" data-agent="Найди на странице контакты, почту, Telegram или телефон поддержки и выпиши их." type="button">🧭 Найти контакты</button>
+          <button class="chip" data-agent="Изучи главные разделы и вкладки на этой странице и сделай краткую сводку." type="button">📋 Изучить разделы</button>
         </div>
       </div>
     </main>
@@ -72,7 +72,7 @@
 
     <div class="composer">
       <div class="row between wrap">
-        <select id="quick-model" class="select" style="width:auto; flex:1; min-width:155px; padding:5px 8px; font-size:11.5px;"></select>
+        <select id="quick-model" class="select" style="width:auto; flex:1; min-width:165px; padding:5px 8px; font-size:11.5px;"></select>
         <label id="attach-wrap" class="row" style="font-size:11.5px; color:var(--muted); cursor:pointer;">
           <input id="chk-attach-page" type="checkbox" checked />
           <span>Контекст вкладки</span>

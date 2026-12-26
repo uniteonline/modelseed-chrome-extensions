@@ -1,18 +1,23 @@
 import { checkRiskyAction, checkUrlPrivacy } from '../core/privacy-152fz.js';
 import {
   completeJsonChat,
-  CURATED_MODELS,
   estimateCostRub,
-  fetchBalance,
   formatRubCost,
-  humanizeApiError,
   streamChatCompletion,
 } from '../core/api-client.js';
-import { getActiveTab, loadSettings, saveSettings } from '../core/chrome-helpers.js';
+import { ensureHostPermission, getActiveTab, loadSettings } from '../core/chrome-helpers.js';
 import { renderMarkdownSafe } from '../core/markdown.js';
+import {
+  bindModelSelect,
+  createBalanceController,
+  isAuthConnected,
+  mountAuthCard,
+  renderErrorBox,
+} from '../core/modelseed-ui.js';
 import { mountSettingsDrawer } from '../core/settings-drawer.js';
 
 const $ = (id) => document.getElementById(id);
+const EXT_SLUG = 'modelseed-ai-browser';
 
 let settings = await loadSettings({ model: 'DeepSeek-V4.1-Flash-1214' });
 let mode = 'chat'; // 'chat' | 'agent'
@@ -35,7 +40,6 @@ function injectedReadPageContext(maxChars = 14000) {
 
 function injectedSnapshotForAgent() {
   const clean = (s) => String(s || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
-  // Clear previous refs
   document.querySelectorAll('[data-ms-ref]').forEach((el) => el.removeAttribute('data-ms-ref'));
 
   const selector = 'a[href], button, input:not([type="hidden"]), textarea, select, [role="button"], [role="tab"], [role="link"]';
@@ -48,7 +52,6 @@ function injectedSnapshotForAgent() {
     if (rect.width < 4 || rect.height < 4) continue;
     const style = getComputedStyle(el);
     if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0) continue;
-    // Prefer elements near/in viewport
     if (rect.bottom < -400 || rect.top > window.innerHeight + 900) continue;
 
     el.setAttribute('data-ms-ref', String(refId));
@@ -131,7 +134,59 @@ function injectedExecuteAgentStep(step) {
   return { ok: false, detail: `Неизвестное действие: ${step.action}` };
 }
 
-// --- UI Helpers ---
+// --- Shared Modelseed Controls ---
+function showToast(text) {
+  const el = $('auth-toast');
+  el.textContent = text;
+  el.classList.remove('hidden');
+  setTimeout(() => el.classList.add('hidden'), 4500);
+}
+
+const balanceCtrl = createBalanceController({
+  balanceEl: $('balance-pill'),
+  topupEl: $('btn-topup'),
+  extSlug: EXT_SLUG,
+  getSettings: () => settings,
+});
+
+const modelCtrl = bindModelSelect(
+  $('quick-model'),
+  () => settings,
+  (nextModel) => { settings.model = nextModel; }
+);
+
+const drawer = mountSettingsDrawer({
+  container: $('settings-root'),
+  settings,
+  showPrivacyOptions: true,
+  showAgentOptions: true,
+  utmCampaign: EXT_SLUG,
+  onSave: (next) => {
+    settings = { ...settings, ...next };
+    modelCtrl.sync();
+    authCard.sync();
+    balanceCtrl.refresh();
+    inspectActiveTabShield();
+  },
+});
+
+const authCard = mountAuthCard({
+  container: $('auth-card'),
+  extSlug: EXT_SLUG,
+  extLabel: 'Modelseed AI Браузер',
+  headline: 'Войдите через Google или Яндекс — все топ-ИИ без VPN',
+  subtitle: 'Аккаунт Modelseed и ключ создадутся автоматически (+200 бесплатных кредитов). Claude 5.6, GPT-6, DeepSeek V4.1, Gemini 4 + интерактивный агент.',
+  getSettings: () => settings,
+  onConnected: async (partial) => {
+    settings = { ...settings, ...partial };
+    const bal = await balanceCtrl.refresh();
+    const who = settings.accountEmail || settings.accountName || 'Modelseed';
+    const balTxt = bal ? ` · Баланс: ${bal.remainingCredits.toLocaleString('ru-RU')} кред.` : '';
+    showToast(`✓ Подключён аккаунт ${who}${balTxt}`);
+  },
+  onOpenSettings: () => drawer.open(settings),
+});
+
 function getPrivacyOptions() {
   const extraDomains = String(settings.extraBlockedDomains || '')
     .split(',')
@@ -140,36 +195,13 @@ function getPrivacyOptions() {
   return { mode: settings.privacyMode || 'strict', extraDomains };
 }
 
-function populateQuickModels() {
-  const sel = $('quick-model');
-  sel.textContent = '';
-  let hasSelected = false;
-  for (const m of CURATED_MODELS) {
-    const o = document.createElement('option');
-    o.value = m.id;
-    o.textContent = `${m.name} (${m.tag})`;
-    sel.appendChild(o);
-    if (m.id === settings.model) hasSelected = true;
-  }
-  if (!hasSelected && settings.model) {
-    const o = document.createElement('option');
-    o.value = settings.model;
-    o.textContent = settings.model;
-    sel.appendChild(o);
-  }
-  sel.value = settings.model || CURATED_MODELS[0].id;
-}
-
-$('quick-model').addEventListener('change', () => {
-  settings.model = $('quick-model').value;
-  saveSettings({ model: settings.model });
-});
-
 function setMode(next) {
   mode = next;
   $('tab-chat').classList.toggle('active', mode === 'chat');
   $('tab-agent').classList.toggle('active', mode === 'agent');
   $('attach-wrap').classList.toggle('hidden', mode === 'agent');
+  $('quick-chips').classList.toggle('hidden', mode === 'agent');
+  $('agent-chips').classList.toggle('hidden', mode !== 'agent');
   $('prompt-input').placeholder =
     mode === 'chat'
       ? 'Задайте вопрос по странице или общий вопрос… (Enter)'
@@ -221,34 +253,19 @@ function addAssistantFooter(box, fullText, usage) {
   scrollFeed();
 }
 
-async function refreshBalance() {
-  const pill = $('balance-pill');
-  if (!settings.apiKey || settings.provider === 'ollama') {
-    pill.classList.add('hidden');
-    return;
-  }
-  const bal = await fetchBalance({ baseUrl: settings.baseUrl, apiKey: settings.apiKey });
-  if (bal) {
-    pill.textContent = `${bal.remainingCredits.toLocaleString('ru-RU')} кред.`;
-    pill.className = `pill ${bal.remainingCredits > 50 ? 'ok' : 'warn'}`;
-    pill.classList.remove('hidden');
-  }
-}
-
-function syncKeyBanner() {
-  $('no-key-card').classList.toggle('hidden', !(settings.provider !== 'ollama' && !settings.apiKey));
-}
-
 async function inspectActiveTabShield() {
   const tab = await getActiveTab();
   const url = tab?.url || '';
   const verdict = checkUrlPrivacy(url, getPrivacyOptions());
   if (verdict.blocked) {
+    const noPerm = !url;
     const label = verdict.reason === 'privacy_152fz'
       ? `⛔ 152-ФЗ: ${verdict.host} (0 байт в ИИ)`
-      : `🔒 Внутренняя страница (${verdict.host || 'browser'})`;
+      : noPerm
+        ? '🔒 Нажмите Alt+M на вкладке для разового доступа'
+        : `🔒 Внутренняя страница (${verdict.host || 'browser'})`;
     $('shield-status').textContent = label;
-    $('shield-pill').textContent = verdict.reason === 'privacy_152fz' ? '152-ФЗ БЛОК' : 'Локально';
+    $('shield-pill').textContent = verdict.reason === 'privacy_152fz' ? '152-ФЗ БЛОК' : noPerm ? 'По клику' : 'Локально';
     $('shield-pill').className = verdict.reason === 'privacy_152fz' ? 'pill danger' : 'pill warn';
     if (verdict.reason === 'privacy_152fz') {
       $('privacy-block-card').classList.remove('hidden');
@@ -289,10 +306,28 @@ function setBusy(busy) {
   $('prompt-input').disabled = busy;
 }
 
+async function execOnTab(tab, func, args = []) {
+  const call = () =>
+    chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func,
+      ...(args.length ? { args } : {}),
+    });
+  try {
+    return await call();
+  } catch (err) {
+    if (/Cannot access contents of|permission/i.test(String(err?.message || ''))) {
+      const granted = await ensureHostPermission(tab.url);
+      if (granted) return await call();
+    }
+    throw err;
+  }
+}
+
 // --- Chat Mode ---
 async function runChatTurn(userPrompt, { overrideSelection = '' } = {}) {
-  if (settings.provider !== 'ollama' && !settings.apiKey) {
-    drawer.open(settings);
+  if (!isAuthConnected(settings)) {
+    authCard.focus();
     return;
   }
   appendBubble('user', userPrompt);
@@ -304,10 +339,7 @@ async function runChatTurn(userPrompt, { overrideSelection = '' } = {}) {
     const { tab, verdict } = await inspectActiveTabShield();
     if (tab && !verdict.blocked) {
       try {
-        const [{ result }] = await chrome.scripting.executeScript({
-          target: { tabId: tab.id },
-          func: injectedReadPageContext,
-        });
+        const [{ result }] = await execOnTab(tab, injectedReadPageContext);
         const sel = overrideSelection || result.selection;
         pageContextBlock = [
           `ТЕКУЩАЯ ВКЛАДКА: ${result.title} (${result.url})`,
@@ -350,9 +382,9 @@ async function runChatTurn(userPrompt, { overrideSelection = '' } = {}) {
     renderMarkdownSafe(body, fullAnswer);
     chatHistory.push({ role: 'assistant', content: fullAnswer });
     addAssistantFooter(box, fullAnswer, res.usage);
-    refreshBalance();
+    balanceCtrl.refresh();
   } catch (err) {
-    renderMarkdownSafe(body, `⚠️ ${humanizeApiError(err)}`);
+    renderErrorBox(body, err, EXT_SLUG);
   } finally {
     abortCtrl = null;
     setBusy(false);
@@ -374,8 +406,8 @@ function parseAgentJson(rawText) {
 }
 
 async function runPageAgent(goal) {
-  if (settings.provider !== 'ollama' && !settings.apiKey) {
-    drawer.open(settings);
+  if (!isAuthConnected(settings)) {
+    authCard.focus();
     return;
   }
   const { tab, verdict } = await inspectActiveTabShield();
@@ -396,7 +428,6 @@ async function runPageAgent(goal) {
     for (let stepIdx = 1; stepIdx <= 6; stepIdx++) {
       if (abortCtrl.signal.aborted) break;
 
-      // Re-verify 152-ФЗ on EVERY step in case a click navigated to a bank/checkout page!
       const liveTab = await chrome.tabs.get(tab.id);
       const livePrivacy = checkUrlPrivacy(liveTab.url, getPrivacyOptions());
       if (livePrivacy.blocked) {
@@ -404,10 +435,7 @@ async function runPageAgent(goal) {
         return;
       }
 
-      const [{ result: snap }] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: injectedSnapshotForAgent,
-      });
+      const [{ result: snap }] = await execOnTab(tab, injectedSnapshotForAgent);
 
       const sysPrompt = `Ты — безопасный браузерный ИИ-агент Modelseed. Ты видишь пронумерованные интерактивные элементы [ref] и текст активной вкладки.
 Отвечай СТРОГО одним JSON-объектом (без лишнего текста) в одном из форматов:
@@ -463,7 +491,7 @@ async function runPageAgent(goal) {
           prompt_tokens: totalPromptTok,
           completion_tokens: totalCompletionTok,
         });
-        refreshBalance();
+        balanceCtrl.refresh();
         return;
       }
 
@@ -474,7 +502,7 @@ async function runPageAgent(goal) {
 
       renderMarkdownSafe(
         stepUi.body,
-        `Шаг ${stepIdx}: **${decision.action}** → ${targetDesc}\n_${decision.reason || ''}_`
+        `Шаг ${stepIdx}: **${decision.action}** → ${targetDesc}${decision.reason ? ` — ${decision.reason}` : ''}`
       );
 
       if (needConfirm) {
@@ -488,11 +516,7 @@ async function runPageAgent(goal) {
         }
       }
 
-      const [{ result: execRes }] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: injectedExecuteAgentStep,
-        args: [decision],
-      });
+      const [{ result: execRes }] = await execOnTab(tab, injectedExecuteAgentStep, [decision]);
 
       stepTranscript.push(`Шаг ${stepIdx}: ${decision.action} ${targetDesc} -> ${execRes?.ok ? 'OK' : 'ERR'} (${execRes?.detail || ''})`);
       renderMarkdownSafe(
@@ -504,7 +528,8 @@ async function runPageAgent(goal) {
 
     appendBubble('assistant', 'ℹ️ Достигнут лимит 6 шагов за запуск. Уточните задачу, чтобы продолжить.');
   } catch (err) {
-    appendBubble('assistant', `⚠️ ${humanizeApiError(err)}`);
+    const errBubble = appendBubble('assistant', '');
+    renderErrorBox(errBubble.body, err, EXT_SLUG);
   } finally {
     abortCtrl = null;
     setBusy(false);
@@ -551,6 +576,13 @@ $('quick-chips').addEventListener('click', (e) => {
   runChatTurn(map[btn.dataset.quick]);
 });
 
+$('agent-chips').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-agent]');
+  if (!btn || abortCtrl) return;
+  setMode('agent');
+  runPageAgent(btn.dataset.agent);
+});
+
 $('btn-clear-chat').addEventListener('click', () => {
   chatHistory = [];
   const feed = $('chat-feed');
@@ -578,32 +610,13 @@ chrome.runtime.onMessage.addListener((msg) => {
   if (msg?.type === 'CONTEXT_ACTION') handleContextAction(msg.payload);
 });
 
-const drawer = mountSettingsDrawer({
-  container: $('settings-root'),
-  settings,
-  showPrivacyOptions: true,
-  showAgentOptions: true,
-  utmCampaign: 'modelseed-ai-browser',
-  onSave: (next) => {
-    settings = { ...settings, ...next };
-    populateQuickModels();
-    syncKeyBanner();
-    refreshBalance();
-    inspectActiveTabShield();
-  },
-});
-
 $('btn-settings').addEventListener('click', () => drawer.open(settings));
-$('btn-open-settings-cta').addEventListener('click', () => drawer.open(settings));
 
 chrome.tabs.onActivated?.addListener(() => inspectActiveTabShield());
 chrome.tabs.onUpdated?.addListener((_id, info) => { if (info.status === 'complete') inspectActiveTabShield(); });
 
-populateQuickModels();
-syncKeyBanner();
 await inspectActiveTabShield();
-refreshBalance();
+balanceCtrl.refresh();
 
-// Consume any context-menu click that opened this side panel
 const { pendingContextAction } = await chrome.storage.session.get('pendingContextAction');
 if (pendingContextAction) handleContextAction(pendingContextAction);

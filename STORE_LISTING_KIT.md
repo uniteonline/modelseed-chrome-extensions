@@ -13,13 +13,13 @@
 - **Justification for `scripting`**: Runs read-only on-demand DOM extraction (and explicit user-triggered draft insertion / confirmed page agent actions) on the active tab after passing the local 152-FZ domain blocklist.
 - **Justification for `storage`**: Saves user settings (API base URL, API key, selected model, privacy blocklist, and local resume text for hh-letter-ai) strictly locally in `chrome.storage.local`.
 - **Justification for `contextMenus`** *(только для `modelseed-ai-browser`)*: Allows right-clicking selected text to explain, translate, rewrite, or summarize the current page in the Side Panel.
-- **Host permissions (`https://ruapi.modelseed.dev/*`, `https://api.modelseed.dev/*`)**: Direct HTTPS calls to user-selected LLM gateway endpoints; `optional_host_permissions` is requested only if the user manually enters a custom OpenAI-compatible URL or local Ollama.
+- **Host permissions (`https://console.modelseed.dev/*`, `https://ruapi.modelseed.dev/*`, `https://api.modelseed.dev/*` + single-purpose target site hosts for site-specific extensions)**: Used strictly for 1-click Google/Yandex OAuth device pairing on Modelseed, direct HTTPS LLM calls, and reading the open tab on the single target site (`hh.ru`, `wildberries.ru`/`ozon.ru`, or `avito.ru`/`2gis.ru`/`yandex.ru/maps`). No `<all_urls>` is requested; `seller.wildberries.ru`, `seller.ozon.ru`, banks, and gov portals are excluded and blocked locally.
 
 ---
 
 ## 1. `hh-letter-ai` — ИИ-письмо для hh.ru
-- **ZIP для магазина:** `dist/store/hh-letter-ai-v0.1.0-store.zip`
-- **ZIP офлайн (GitHub Release):** `dist/offline/hh-letter-ai-v0.1.0-offline.zip`
+- **ZIP для магазина:** `dist/store/hh-letter-ai-v0.2.0-store.zip`
+- **ZIP офлайн (GitHub Release):** `dist/offline/hh-letter-ai-v0.2.0-offline.zip`
 - **Категория:** Productivity
 - **Single Purpose Description (EN for reviewer):**
   > Generates tailored cover letter drafts and skill-match summaries for an open hh.ru vacancy using the user's locally saved resume, and optionally inserts the draft text into the visible cover letter field for manual user review and submission.
@@ -37,8 +37,8 @@
 ---
 
 ## 2. `wb-ozon-reviews-ai` — WB & Ozon: ИИ-разбор отзывов и карточек
-- **ZIP для магазина:** `dist/store/wb-ozon-reviews-ai-v0.1.0-store.zip`
-- **ZIP офлайн (GitHub Release):** `dist/offline/wb-ozon-reviews-ai-v0.1.0-offline.zip`
+- **ZIP для магазина:** `dist/store/wb-ozon-reviews-ai-v0.2.0-store.zip`
+- **ZIP офлайн (GitHub Release):** `dist/offline/wb-ozon-reviews-ai-v0.2.0-offline.zip`
 - **Категория:** Shopping
 - **Single Purpose Description (EN for reviewer):**
   > Summarizes visible product details and customer reviews on an open Wildberries or Ozon product page into buyer pros/cons verdicts or seller pain-point and listing SEO recommendations on user click.
@@ -55,8 +55,8 @@
 ---
 
 ## 3. `ru-leads-csv` — Экспорт Авито, 2ГИС и Яндекс Карт → CSV
-- **ZIP для магазина:** `dist/store/ru-leads-csv-v0.1.0-store.zip`
-- **ZIP офлайн (GitHub Release):** `dist/offline/ru-leads-csv-v0.1.0-offline.zip`
+- **ZIP для магазина:** `dist/store/ru-leads-csv-v0.2.0-store.zip`
+- **ZIP офлайн (GitHub Release):** `dist/offline/ru-leads-csv-v0.2.0-offline.zip`
 - **Категория:** Productivity / Workflow & Planning
 - **Single Purpose Description (EN for reviewer):**
   > Extracts visible listings or business directory cards from the user's currently open tab (Avito, 2GIS, Yandex Maps, marketplaces, or HTML tables) into a deduplicated Excel-compatible UTF-8 CSV file locally, with optional user-triggered AI scoring.
@@ -71,8 +71,8 @@
 ---
 
 ## 4. `modelseed-ai-browser` — Modelseed AI (Флагман)
-- **ZIP для магазина:** `dist/store/modelseed-ai-browser-v0.1.0-store.zip`
-- **ZIP офлайн (GitHub Release):** `dist/offline/modelseed-ai-browser-v0.1.0-offline.zip`
+- **ZIP для магазина:** `dist/store/modelseed-ai-browser-v0.2.0-store.zip`
+- **ZIP офлайн (GitHub Release):** `dist/offline/modelseed-ai-browser-v0.2.0-offline.zip`
 - **Категория:** Productivity
 - **Single Purpose Description (EN for reviewer):**
   > Provides an opt-in browser AI sidebar assistant and user-supervised active-tab page agent powered by the user's configured OpenAI-compatible API (Modelseed, BYOK, or local Ollama), with a built-in financial/government domain privacy shield.

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>ИИ-письмо для hh.ru</title>
+  <title>ИИ-письмо для hh.ru · Modelseed</title>
   <link rel="stylesheet" href="../core/ui-base.css" />
   <style>
     :root {
@@ -19,11 +19,12 @@
     <header class="topbar">
       <div class="brand">
         <img src="../icons/icon32.png" alt="hh.ru AI" />
-        <span class="brand-title">ИИ-письмо для hh.ru</span>
+        <span class="brand-title">ИИ-письмо hh.ru</span>
       </div>
       <div class="topbar-actions">
-        <span id="balance-pill" class="pill hidden"></span>
-        <button id="btn-settings" class="icon-btn" type="button" title="Настройки API">⚙️</button>
+        <a id="balance-pill" class="pill hidden" target="_blank" rel="noopener noreferrer"></a>
+        <a id="btn-topup" class="topup-pill" target="_blank" rel="noopener noreferrer">+ Пополнить</a>
+        <button id="btn-settings" class="icon-btn" type="button" title="Настройки аккаунта и API">⚙️</button>
       </div>
     </header>
 
@@ -33,14 +34,8 @@
     </div>
 
     <main class="main-scroll">
-      <div id="no-key-card" class="card accent hidden stack">
-        <div><strong>Нужен API-ключ для генерации писем</strong></div>
-        <div class="meta-note">Подключите бесплатные 200+ кредитов Modelseed (без VPN, СБП, ~0,10 ₽ за письмо) или укажите свой ключ / Ollama в настройках.</div>
-        <div class="row">
-          <a class="btn primary sm" href="https://console.modelseed.dev/sign-up?tool=hh-letter-ai&utm_source=chrome_ext&utm_medium=sidebar&utm_campaign=hh-letter-ai" target="_blank" rel="noopener noreferrer">Получить 200 кредитов →</a>
-          <button id="btn-open-settings-cta" class="btn sm" type="button">Ввести ключ</button>
-        </div>
-      </div>
+      <div id="auth-toast" class="toast-bar hidden"></div>
+      <div id="auth-card"></div>
 
       <div id="vacancy-card" class="card stack">
         <div class="row between">
@@ -56,21 +51,27 @@
           <span id="resume-chars" class="meta-note">0 симв.</span>
         </div>
         <textarea id="resume-input" class="textarea" rows="4" placeholder="Вставьте кратко свой опыт, стек, достижения с цифрами и желаемую роль. Хранится только локально в вашем браузере."></textarea>
-        <div class="row wrap">
-          <div style="flex:1; min-width:140px;">
-            <label for="tone-select" class="label">Стиль письма</label>
-            <select id="tone-select" class="select">
-              <option value="balanced">Уверенно и по делу (5–7 предложений)</option>
-              <option value="short">Коротко для быстрого HR (3–4 предложения)</option>
-              <option value="senior">Senior / фокус на кейсы и метрики</option>
-              <option value="junior">Junior / мотивация и пет-проекты</option>
-            </select>
-          </div>
+
+        <div class="model-strip">
+          <label for="model-select" class="model-strip-label">🤖 Модель</label>
+          <select id="model-select" class="select"></select>
         </div>
+
+        <div>
+          <label for="tone-select" class="label">Стиль письма</label>
+          <select id="tone-select" class="select">
+            <option value="balanced">Уверенно и по делу (5–7 предложений)</option>
+            <option value="short">Коротко для быстрого HR (3–4 предложения)</option>
+            <option value="senior">Senior / фокус на кейсы и метрики</option>
+            <option value="junior">Junior / мотивация и пет-проекты</option>
+          </select>
+        </div>
+
         <label class="row" style="font-size:12px; cursor:pointer;">
           <input id="chk-fit" type="checkbox" checked />
           <span>Сначала кратко показать совпадение навыков и пробелы</span>
         </label>
+
         <div class="row">
           <button id="btn-generate" class="btn primary block" type="button">✨ Сгенерировать письмо под вакансию</button>
           <button id="btn-stop" class="btn danger hidden" type="button">Стоп</button>
@@ -92,7 +93,7 @@
     </main>
 
     <footer class="footer-link">
-      🛡️ 152-ФЗ: банки и Госуслуги заблокированы · <a href="https://console.modelseed.dev/wallet?utm_source=chrome_ext&utm_campaign=hh-letter-ai" target="_blank" rel="noopener noreferrer">Баланс Modelseed (СБП)</a>
+      🛡️ 152-ФЗ активна · <a href="https://console.modelseed.dev/wallet?utm_source=chrome_ext&utm_medium=footer&utm_campaign=hh-letter-ai" target="_blank" rel="noopener noreferrer">Modelseed · Пополнить баланс (СБП / USDT)</a>
     </footer>
   </div>
   <div id="settings-root"></div>

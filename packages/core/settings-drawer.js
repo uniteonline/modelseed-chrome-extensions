@@ -2,6 +2,7 @@
  * Shared reusable Settings Drawer UI controller across all 4 extensions.
  */
 import { PROVIDER_PRESETS, CURATED_MODELS, fetchModels, normalizeBaseUrl } from './api-client.js';
+import { buildWalletUrl } from './auth-flow.js';
 import { ensureHostPermission, saveSettings } from './chrome-helpers.js';
 
 export function mountSettingsDrawer({
@@ -32,6 +33,30 @@ export function mountSettingsDrawer({
 
   const body = document.createElement('div');
   body.className = 'drawer-body';
+
+  // Connected Modelseed account card (top of settings)
+  const accountCard = document.createElement('div');
+  accountCard.className = 'account-box stack';
+  const accountTitle = document.createElement('div');
+  accountTitle.style.fontWeight = '700';
+  accountTitle.style.fontSize = '12.5px';
+  const accountMeta = document.createElement('div');
+  accountMeta.className = 'meta-note';
+  const accountActions = document.createElement('div');
+  accountActions.className = 'row wrap';
+  const walletBtn = document.createElement('a');
+  walletBtn.className = 'btn primary sm';
+  walletBtn.href = buildWalletUrl(utmCampaign, 'settings_drawer');
+  walletBtn.target = '_blank';
+  walletBtn.rel = 'noopener noreferrer';
+  walletBtn.textContent = '💳 Пополнить баланс (СБП / USDT) →';
+  const logoutBtn = document.createElement('button');
+  logoutBtn.type = 'button';
+  logoutBtn.className = 'btn sm';
+  logoutBtn.textContent = 'Выйти';
+  accountActions.append(walletBtn, logoutBtn);
+  accountCard.append(accountTitle, accountMeta, accountActions);
+  body.appendChild(accountCard);
 
   // Provider select
   const provGroup = document.createElement('div');
@@ -188,6 +213,24 @@ export function mountSettingsDrawer({
   container.appendChild(backdrop);
 
   const syncFromState = (s) => {
+    const hasKey = Boolean(String(s.apiKey || '').trim());
+    if (s.provider === 'ollama') {
+      accountTitle.textContent = '🖥️ Локальный режим Ollama';
+      accountMeta.textContent = 'Запросы идут напрямую на ваш ПК (без облачного аккаунта).';
+      logoutBtn.classList.add('hidden');
+    } else if (hasKey) {
+      accountTitle.textContent = s.accountName
+        ? `✓ Аккаунт Modelseed: ${s.accountName}`
+        : '✓ Аккаунт Modelseed подключён';
+      accountMeta.textContent = s.accountEmail
+        ? `${s.accountEmail} · API-ключ сохранён локально`
+        : 'API-ключ активен (sk-•••). Пополняйте баланс в личном кабинете Modelseed.';
+      logoutBtn.classList.remove('hidden');
+    } else {
+      accountTitle.textContent = 'Аккаунт Modelseed не подключён';
+      accountMeta.textContent = 'Войдите через Google или Яндекс на главном экране или введите API-ключ ниже.';
+      logoutBtn.classList.add('hidden');
+    }
     provSelect.value = s.provider || 'modelseed-ru';
     urlInput.value = s.baseUrl || PROVIDER_PRESETS['modelseed-ru'].baseUrl;
     keyInput.value = s.apiKey || '';
@@ -198,6 +241,20 @@ export function mountSettingsDrawer({
     if (agentAutoCheck) agentAutoCheck.checked = s.agentAutoSafe !== false;
   };
   syncFromState(settings);
+
+  logoutBtn.addEventListener('click', async () => {
+    const cleared = {
+      provider: 'modelseed-ru',
+      baseUrl: PROVIDER_PRESETS['modelseed-ru'].baseUrl,
+      apiKey: '',
+      accountName: '',
+      accountEmail: '',
+    };
+    await saveSettings(cleared);
+    syncFromState({ ...settings, ...cleared });
+    onSave?.(cleared);
+    backdrop.classList.add('hidden');
+  });
 
   provSelect.addEventListener('change', () => {
     const preset = PROVIDER_PRESETS[provSelect.value];

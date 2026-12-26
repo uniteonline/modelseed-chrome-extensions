@@ -1,16 +1,22 @@
 import { checkUrlPrivacy } from '../core/privacy-152fz.js';
 import {
   estimateCostRub,
-  fetchBalance,
   formatRubCost,
-  humanizeApiError,
   streamChatCompletion,
 } from '../core/api-client.js';
 import { getActiveTab, loadSettings, saveSettings } from '../core/chrome-helpers.js';
 import { renderMarkdownSafe } from '../core/markdown.js';
+import {
+  bindModelSelect,
+  createBalanceController,
+  isAuthConnected,
+  mountAuthCard,
+  renderErrorBox,
+} from '../core/modelseed-ui.js';
 import { mountSettingsDrawer } from '../core/settings-drawer.js';
 
 const $ = (id) => document.getElementById(id);
+const EXT_SLUG = 'hh-letter-ai';
 
 let settings = await loadSettings({ model: 'claude-sonnet-5-6' });
 let abortCtrl = null;
@@ -70,24 +76,55 @@ function extractLetterPortion(fullText) {
   return fullText.trim();
 }
 
-async function refreshBalance() {
-  const pill = $('balance-pill');
-  if (!settings.apiKey || settings.provider === 'ollama') {
-    pill.classList.add('hidden');
-    return;
-  }
-  const bal = await fetchBalance({ baseUrl: settings.baseUrl, apiKey: settings.apiKey });
-  if (bal) {
-    pill.textContent = `${bal.remainingCredits.toLocaleString('ru-RU')} кред.`;
-    pill.className = `pill ${bal.remainingCredits > 50 ? 'ok' : 'warn'}`;
-    pill.classList.remove('hidden');
-  }
+function showToast(text) {
+  const el = $('auth-toast');
+  el.textContent = text;
+  el.classList.remove('hidden');
+  setTimeout(() => el.classList.add('hidden'), 4500);
 }
 
-function syncKeyBanner() {
-  const needsKey = settings.provider !== 'ollama' && !settings.apiKey;
-  $('no-key-card').classList.toggle('hidden', !needsKey);
-}
+const balanceCtrl = createBalanceController({
+  balanceEl: $('balance-pill'),
+  topupEl: $('btn-topup'),
+  extSlug: EXT_SLUG,
+  getSettings: () => settings,
+});
+
+const modelCtrl = bindModelSelect(
+  $('model-select'),
+  () => settings,
+  (nextModel) => { settings.model = nextModel; }
+);
+
+const drawer = mountSettingsDrawer({
+  container: $('settings-root'),
+  settings,
+  utmCampaign: EXT_SLUG,
+  onSave: (next) => {
+    settings = { ...settings, ...next };
+    modelCtrl.sync();
+    authCard.sync();
+    balanceCtrl.refresh();
+    inspectCurrentTab();
+  },
+});
+
+const authCard = mountAuthCard({
+  container: $('auth-card'),
+  extSlug: EXT_SLUG,
+  extLabel: 'Modelseed · ИИ-письмо hh.ru',
+  headline: 'Войдите через Google или Яндекс — и пишите письма для hh.ru',
+  subtitle: 'Аккаунт Modelseed создастся автоматически (+200 бесплатных кредитов, ~0,10 ₽ за письмо). Выбирайте Claude, GPT, DeepSeek или Gemini.',
+  getSettings: () => settings,
+  onConnected: async (partial) => {
+    settings = { ...settings, ...partial };
+    const bal = await balanceCtrl.refresh();
+    const who = settings.accountEmail || settings.accountName || 'Modelseed';
+    const balTxt = bal ? ` · Баланс: ${bal.remainingCredits.toLocaleString('ru-RU')} кред.` : '';
+    showToast(`✓ Подключён аккаунт ${who}${balTxt}`);
+  },
+  onOpenSettings: () => drawer.open(settings),
+});
 
 async function inspectCurrentTab() {
   const tab = await getActiveTab();
@@ -105,12 +142,13 @@ async function inspectCurrentTab() {
   let parsed;
   try { parsed = new URL(url); } catch { return null; }
   const isHh = parsed.hostname === 'hh.ru' || parsed.hostname.endsWith('.hh.ru');
-  const isVacancy = isHh && parsed.pathname.includes('/vacancy/');
+  const isLocalMock = parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost';
+  const isVacancy = (isHh || isLocalMock) && parsed.pathname.includes('/vacancy/');
 
   $('tab-status').textContent = `${parsed.hostname}${parsed.pathname.slice(0, 32)}`;
-  $('btn-generate').disabled = !isHh;
+  $('btn-generate').disabled = !(isHh || isVacancy);
 
-  if (!isHh) {
+  if (!isHh && !isVacancy) {
     $('vacancy-badge').textContent = 'Нужен hh.ru';
     $('vacancy-badge').className = 'pill warn';
     $('vacancy-summary').textContent = 'Перейдите на страницу вакансии hh.ru/vacancy/..., чтобы прочитать требования.';
@@ -145,25 +183,12 @@ $('tone-select').addEventListener('change', () => {
   saveSettings({ hh_tone: $('tone-select').value });
 });
 
-const drawer = mountSettingsDrawer({
-  container: $('settings-root'),
-  settings,
-  utmCampaign: 'hh-letter-ai',
-  onSave: (next) => {
-    settings = { ...settings, ...next };
-    syncKeyBanner();
-    refreshBalance();
-    inspectCurrentTab();
-  },
-});
-
 $('btn-settings').addEventListener('click', () => drawer.open(settings));
-$('btn-open-settings-cta').addEventListener('click', () => drawer.open(settings));
 $('btn-refresh-tab').addEventListener('click', () => inspectCurrentTab());
 
 $('btn-generate').addEventListener('click', async () => {
-  if (settings.provider !== 'ollama' && !settings.apiKey) {
-    drawer.open(settings);
+  if (!isAuthConnected(settings)) {
+    authCard.focus();
     return;
   }
   const tab = await inspectCurrentTab();
@@ -254,9 +279,9 @@ $('btn-generate').addEventListener('click', async () => {
       $('cost-pill').textContent = costStr ? `${costStr} · ${totalTok} ток.` : `${totalTok} ток.`;
       $('cost-pill').classList.remove('hidden');
     }
-    refreshBalance();
+    balanceCtrl.refresh();
   } catch (err) {
-    renderMarkdownSafe($('result-box'), `⚠️ ${humanizeApiError(err)}`);
+    renderErrorBox($('result-box'), err, EXT_SLUG);
   } finally {
     abortCtrl = null;
     $('btn-generate').disabled = false;
@@ -298,6 +323,5 @@ $('btn-insert').addEventListener('click', async () => {
 chrome.tabs.onActivated?.addListener(() => inspectCurrentTab());
 chrome.tabs.onUpdated?.addListener((_id, info) => { if (info.status === 'complete') inspectCurrentTab(); });
 
-syncKeyBanner();
 inspectCurrentTab();
-refreshBalance();
+balanceCtrl.refresh();

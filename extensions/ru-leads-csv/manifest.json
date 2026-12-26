@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_extName__",
   "short_name": "RU Leads → CSV",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "__MSG_extDescription__",
   "default_locale": "ru",
   "minimum_chrome_version": "116",
@@ -35,8 +35,12 @@
     "storage"
   ],
   "host_permissions": [
+    "https://console.modelseed.dev/*",
     "https://ruapi.modelseed.dev/*",
-    "https://api.modelseed.dev/*"
+    "https://api.modelseed.dev/*",
+    "https://www.avito.ru/*",
+    "https://2gis.ru/*",
+    "https://yandex.ru/maps/*"
   ],
   "optional_host_permissions": [
     "https://*/*",

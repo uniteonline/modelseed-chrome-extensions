@@ -7,6 +7,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   baseUrl: 'https://ruapi.modelseed.dev/v1',
   apiKey: '',
   model: 'DeepSeek-V4.1-Flash-1214',
+  accountName: '',
+  accountEmail: '',
   privacyMode: 'strict', // 'strict' | 'paranoid'
   extraBlockedDomains: '',
   agentAutoSafe: true,
@@ -25,7 +27,11 @@ export async function saveSettings(partial) {
 export async function ensureHostPermission(baseUrl) {
   try {
     const parsed = new URL(baseUrl);
-    if (parsed.hostname === 'ruapi.modelseed.dev' || parsed.hostname === 'api.modelseed.dev') {
+    if (
+      parsed.hostname === 'ruapi.modelseed.dev' ||
+      parsed.hostname === 'api.modelseed.dev' ||
+      parsed.hostname === 'console.modelseed.dev'
+    ) {
       return true;
     }
     const originPattern = `${parsed.protocol}//${parsed.host}/*`;
@@ -38,8 +44,23 @@ export async function ensureHostPermission(baseUrl) {
 }
 
 export async function getActiveTab() {
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  return tab || null;
+  const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const ownPrefix = typeof chrome !== 'undefined' && chrome.runtime?.id
+    ? `chrome-extension://${chrome.runtime.id}/`
+    : '';
+  if (active && (!ownPrefix || !String(active.url || '').startsWith(ownPrefix))) {
+    return active;
+  }
+  const activeAny = await chrome.tabs.query({ active: true });
+  const other = activeAny.find(
+    (t) => t.url && (!ownPrefix || !t.url.startsWith(ownPrefix)) && !t.url.startsWith('chrome-extension://')
+  );
+  if (other) return other;
+  const sameWin = await chrome.tabs.query({ currentWindow: true });
+  const sibling = sameWin.find(
+    (t) => t.url && (!ownPrefix || !t.url.startsWith(ownPrefix)) && !t.url.startsWith('chrome-extension://')
+  );
+  return sibling || active || null;
 }
 
 export function triggerCsvDownload(csvText, filenameBase) {

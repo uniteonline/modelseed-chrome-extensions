@@ -1,6 +1,6 @@
 {
   "name": "modelseed-chrome-extensions",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "4 single-purpose Manifest V3 browser extensions for Chrome, Yandex Browser & Edge powered by Modelseed AI: hh-letter-ai, wb-ozon-reviews-ai, ru-leads-csv, and modelseed-ai-browser (with interactive Page Agent & 152-FZ shield).",
   "license": "MIT",

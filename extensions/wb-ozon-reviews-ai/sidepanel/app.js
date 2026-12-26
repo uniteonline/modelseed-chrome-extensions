@@ -1,16 +1,22 @@
 import { checkUrlPrivacy } from '../core/privacy-152fz.js';
 import {
   estimateCostRub,
-  fetchBalance,
   formatRubCost,
-  humanizeApiError,
   streamChatCompletion,
 } from '../core/api-client.js';
 import { getActiveTab, loadSettings } from '../core/chrome-helpers.js';
 import { renderMarkdownSafe } from '../core/markdown.js';
+import {
+  bindModelSelect,
+  createBalanceController,
+  isAuthConnected,
+  mountAuthCard,
+  renderErrorBox,
+} from '../core/modelseed-ui.js';
 import { mountSettingsDrawer } from '../core/settings-drawer.js';
 
 const $ = (id) => document.getElementById(id);
+const EXT_SLUG = 'wb-ozon-reviews-ai';
 
 let settings = await loadSettings({ model: 'DeepSeek-V4.1-Flash-1214' });
 let mode = 'buyer'; // 'buyer' | 'seller'
@@ -21,7 +27,11 @@ let lastOutput = '';
 function injectedReadMarketplaceProduct() {
   const clean = (s) => String(s || '').replace(/\u00a0|\u2009/g, ' ').replace(/\s+/g, ' ').trim();
   const host = location.hostname.toLowerCase();
-  const marketplace = host.includes('wildberries') ? 'Wildberries' : host.includes('ozon') ? 'Ozon' : host;
+  const marketplace = host.includes('wildberries')
+    ? 'Wildberries'
+    : host.includes('ozon')
+      ? 'Ozon'
+      : document.body?.dataset?.marketplace || host;
   const title = clean(document.querySelector('h1')?.innerText) || clean(document.title);
   const body = (document.body?.innerText || '').replace(/\u00a0|\u2009/g, ' ');
   const priceMatch = body.match(/(\d[\d\s]{1,9})\s*₽/);
@@ -57,6 +67,13 @@ function injectedReadMarketplaceProduct() {
   };
 }
 
+function showToast(text) {
+  const el = $('auth-toast');
+  el.textContent = text;
+  el.classList.remove('hidden');
+  setTimeout(() => el.classList.add('hidden'), 4500);
+}
+
 function setMode(next) {
   mode = next;
   $('mode-buyer').classList.toggle('active', mode === 'buyer');
@@ -69,23 +86,48 @@ function setMode(next) {
 $('mode-buyer').addEventListener('click', () => setMode('buyer'));
 $('mode-seller').addEventListener('click', () => setMode('seller'));
 
-async function refreshBalance() {
-  const pill = $('balance-pill');
-  if (!settings.apiKey || settings.provider === 'ollama') {
-    pill.classList.add('hidden');
-    return;
-  }
-  const bal = await fetchBalance({ baseUrl: settings.baseUrl, apiKey: settings.apiKey });
-  if (bal) {
-    pill.textContent = `${bal.remainingCredits.toLocaleString('ru-RU')} кред.`;
-    pill.className = `pill ${bal.remainingCredits > 50 ? 'ok' : 'warn'}`;
-    pill.classList.remove('hidden');
-  }
-}
+const balanceCtrl = createBalanceController({
+  balanceEl: $('balance-pill'),
+  topupEl: $('btn-topup'),
+  extSlug: EXT_SLUG,
+  getSettings: () => settings,
+});
 
-function syncKeyBanner() {
-  $('no-key-card').classList.toggle('hidden', !(settings.provider !== 'ollama' && !settings.apiKey));
-}
+const modelCtrl = bindModelSelect(
+  $('model-select'),
+  () => settings,
+  (nextModel) => { settings.model = nextModel; }
+);
+
+const drawer = mountSettingsDrawer({
+  container: $('settings-root'),
+  settings,
+  utmCampaign: EXT_SLUG,
+  onSave: (next) => {
+    settings = { ...settings, ...next };
+    modelCtrl.sync();
+    authCard.sync();
+    balanceCtrl.refresh();
+    inspectTab();
+  },
+});
+
+const authCard = mountAuthCard({
+  container: $('auth-card'),
+  extSlug: EXT_SLUG,
+  extLabel: 'Modelseed · WB & Ozon ИИ',
+  headline: 'Войдите через Google или Яндекс для ИИ-разбора отзывов',
+  subtitle: 'Аккаунт Modelseed создастся автоматически (+200 бесплатных кредитов, ~0,08 ₽ за разбор карточки). Любые ИИ-модели без VPN.',
+  getSettings: () => settings,
+  onConnected: async (partial) => {
+    settings = { ...settings, ...partial };
+    const bal = await balanceCtrl.refresh();
+    const who = settings.accountEmail || settings.accountName || 'Modelseed';
+    const balTxt = bal ? ` · Баланс: ${bal.remainingCredits.toLocaleString('ru-RU')} кред.` : '';
+    showToast(`✓ Подключён аккаунт ${who}${balTxt}`);
+  },
+  onOpenSettings: () => drawer.open(settings),
+});
 
 async function inspectTab() {
   const tab = await getActiveTab();
@@ -105,11 +147,12 @@ async function inspectTab() {
   const h = parsed.hostname.toLowerCase();
   const isWb = h === 'wildberries.ru' || h.endsWith('.wildberries.ru');
   const isOzon = h === 'ozon.ru' || h.endsWith('.ozon.ru');
+  const isLocalMock = (h === '127.0.0.1' || h === 'localhost') && (parsed.pathname.includes('/catalog/') || parsed.pathname.includes('/product/'));
   $('tab-status').textContent = `${h}${parsed.pathname.slice(0, 30)}`;
-  $('btn-analyze').disabled = !(isWb || isOzon);
+  $('btn-analyze').disabled = !(isWb || isOzon || isLocalMock);
 
-  if (isWb || isOzon) {
-    $('mp-badge').textContent = isWb ? 'Wildberries ✓' : 'Ozon ✓';
+  if (isWb || isOzon || isLocalMock) {
+    $('mp-badge').textContent = isWb ? 'Wildberries ✓' : isOzon ? 'Ozon ✓' : 'Маркетплейс ✓';
     $('mp-badge').className = 'pill ok';
     $('product-summary').textContent = tab.title || 'Готово к разбору карточки.';
     return tab;
@@ -121,8 +164,8 @@ async function inspectTab() {
 }
 
 async function runAnalysis(customQuestion = '') {
-  if (settings.provider !== 'ollama' && !settings.apiKey) {
-    drawer.open(settings);
+  if (!isAuthConnected(settings)) {
+    authCard.focus();
     return;
   }
   const tab = await inspectTab();
@@ -210,9 +253,9 @@ async function runAnalysis(customQuestion = '') {
       $('cost-pill').textContent = c ? `${c} · ${tok} ток.` : `${tok} ток.`;
       $('cost-pill').classList.remove('hidden');
     }
-    refreshBalance();
+    balanceCtrl.refresh();
   } catch (err) {
-    renderMarkdownSafe($('result-box'), `⚠️ ${humanizeApiError(err)}`);
+    renderErrorBox($('result-box'), err, EXT_SLUG);
   } finally {
     abortCtrl = null;
     $('btn-analyze').disabled = false;
@@ -221,20 +264,7 @@ async function runAnalysis(customQuestion = '') {
   }
 }
 
-const drawer = mountSettingsDrawer({
-  container: $('settings-root'),
-  settings,
-  utmCampaign: 'wb-ozon-reviews-ai',
-  onSave: (next) => {
-    settings = { ...settings, ...next };
-    syncKeyBanner();
-    refreshBalance();
-    inspectTab();
-  },
-});
-
 $('btn-settings').addEventListener('click', () => drawer.open(settings));
-$('btn-open-settings-cta').addEventListener('click', () => drawer.open(settings));
 $('btn-refresh-tab').addEventListener('click', () => inspectTab());
 $('btn-analyze').addEventListener('click', () => runAnalysis());
 $('btn-ask').addEventListener('click', () => {
@@ -259,6 +289,5 @@ $('btn-copy').addEventListener('click', async () => {
 chrome.tabs.onActivated?.addListener(() => { cachedProduct = null; inspectTab(); });
 chrome.tabs.onUpdated?.addListener((_id, info) => { if (info.status === 'complete') { cachedProduct = null; inspectTab(); } });
 
-syncKeyBanner();
 inspectTab();
-refreshBalance();
+balanceCtrl.refresh();

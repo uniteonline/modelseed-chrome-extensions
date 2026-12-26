@@ -3,20 +3,27 @@ import { buildCsv } from '../core/csv.js';
 import {
   estimateCostRub,
   formatRubCost,
-  humanizeApiError,
   streamChatCompletion,
 } from '../core/api-client.js';
 import { getActiveTab, loadSettings, triggerCsvDownload } from '../core/chrome-helpers.js';
 import { renderMarkdownSafe } from '../core/markdown.js';
+import {
+  bindModelSelect,
+  createBalanceController,
+  isAuthConnected,
+  mountAuthCard,
+  renderErrorBox,
+} from '../core/modelseed-ui.js';
 import { mountSettingsDrawer } from '../core/settings-drawer.js';
 
 const $ = (id) => document.getElementById(id);
+const EXT_SLUG = 'ru-leads-csv';
 
 let settings = await loadSettings({ model: 'DeepSeek-V4.1-Flash-1214' });
 let abortCtrl = null;
 let tableState = { source: '', filename: 'leads', columns: [], rows: [] };
 
-// Self-contained injected visible-card extractor (Avito, 2GIS, Yandex Maps, WB, Ozon, hh.ru, HTML table)
+// Self-contained injected visible-card extractor (Avito, 2GIS, Yandex Maps, WB, Ozon, HTML table)
 function injectedExtractRows() {
   const clean = (s) => String(s || '').replace(/\u00a0|\u2009/g, ' ').replace(/\s+/g, ' ').trim();
   const parseRub = (s) => {
@@ -25,8 +32,9 @@ function injectedExtractRows() {
   };
   const host = location.hostname.toLowerCase();
   const path = location.pathname.toLowerCase();
+  const mockSource = (document.body?.dataset?.source || '').toLowerCase();
 
-  if (host.includes('avito.ru')) {
+  if (host.includes('avito.ru') || mockSource === 'avito') {
     const rows = [];
     const seen = new Set();
     for (const card of document.querySelectorAll('[data-marker="item"]')) {
@@ -55,14 +63,14 @@ function injectedExtractRows() {
     };
   }
 
-  if (host.includes('2gis.')) {
+  if (host.includes('2gis.') || mockSource === '2gis') {
     const rows = [];
     const seen = new Set();
     for (const a of document.querySelectorAll('a[href*="/firm/"]')) {
       const url = a.href.split('?')[0];
       const name = clean(a.textContent);
       if (!url || !name || name.length < 2 || seen.has(url)) continue;
-      const card = a.closest('div[class]')?.parentElement?.parentElement || a.parentElement?.parentElement;
+      const card = a.closest('[data-firm-card]') || a.closest('div[class]')?.parentElement?.parentElement || a.parentElement?.parentElement;
       const raw = (card?.innerText || '').trim();
       const lines = raw.split(/\r?\n/).map(clean).filter(Boolean);
       const ratingM = raw.match(/\b([1-5][.,]\d)\b/);
@@ -98,7 +106,7 @@ function injectedExtractRows() {
     };
   }
 
-  if (host.includes('yandex.') && path.startsWith('/maps')) {
+  if ((host.includes('yandex.') && path.startsWith('/maps')) || mockSource === 'yandex-maps') {
     const rows = [];
     const seen = new Set();
     for (const card of document.querySelectorAll('.search-business-snippet-view, li.search-snippet-view')) {
@@ -218,6 +226,56 @@ function injectedExtractRows() {
   return { source: host, filename: 'leads', columns: [], rows: [] };
 }
 
+function showToast(text) {
+  const el = $('auth-toast');
+  el.textContent = text;
+  el.classList.remove('hidden');
+  setTimeout(() => el.classList.add('hidden'), 4500);
+}
+
+const balanceCtrl = createBalanceController({
+  balanceEl: $('balance-pill'),
+  topupEl: $('btn-topup'),
+  extSlug: EXT_SLUG,
+  getSettings: () => settings,
+});
+
+const modelCtrl = bindModelSelect(
+  $('model-select'),
+  () => settings,
+  (nextModel) => { settings.model = nextModel; }
+);
+
+const drawer = mountSettingsDrawer({
+  container: $('settings-root'),
+  settings,
+  utmCampaign: EXT_SLUG,
+  onSave: (next) => {
+    settings = { ...settings, ...next };
+    modelCtrl.sync();
+    authCard.sync();
+    balanceCtrl.refresh();
+    inspectTab();
+  },
+});
+
+const authCard = mountAuthCard({
+  container: $('auth-card'),
+  extSlug: EXT_SLUG,
+  extLabel: 'Modelseed · Лиды и ИИ CSV',
+  headline: 'Войдите через Google или Яндекс для ИИ-скоринга лидов',
+  subtitle: 'Аккаунт Modelseed создастся автоматически (+200 бесплатных кредитов). ИИ найдёт лучшие сделки, отсортирует B2B-лиды и напишет оффер. Сбор CSV также доступен сразу.',
+  getSettings: () => settings,
+  onConnected: async (partial) => {
+    settings = { ...settings, ...partial };
+    const bal = await balanceCtrl.refresh();
+    const who = settings.accountEmail || settings.accountName || 'Modelseed';
+    const balTxt = bal ? ` · Баланс: ${bal.remainingCredits.toLocaleString('ru-RU')} кред.` : '';
+    showToast(`✓ Подключён аккаунт ${who}${balTxt}`);
+  },
+  onOpenSettings: () => drawer.open(settings),
+});
+
 function getFilteredRows() {
   const q = $('filter-input').value.trim().toLowerCase();
   if (!q) return tableState.rows;
@@ -234,6 +292,8 @@ function renderTable() {
   $('btn-copy-tsv').disabled = rows.length === 0;
   $('btn-ai-deals').disabled = rows.length === 0;
   $('btn-ai-leads').disabled = rows.length === 0;
+  $('btn-ai-offer').disabled = rows.length === 0;
+  $('btn-ai-custom').disabled = rows.length === 0;
   $('table-card').classList.toggle('hidden', !hasData);
   if (!hasData) return;
 
@@ -282,9 +342,9 @@ async function inspectTab() {
   $('tab-status').textContent = `${h}${parsed.pathname.slice(0, 28)}`;
   $('btn-collect').disabled = false;
 
-  if (h.includes('avito.ru')) { $('source-badge').textContent = 'Avito ✓'; $('source-badge').className = 'pill ok'; }
-  else if (h.includes('2gis.')) { $('source-badge').textContent = '2ГИС ✓'; $('source-badge').className = 'pill ok'; }
-  else if (h.includes('yandex.') && parsed.pathname.startsWith('/maps')) { $('source-badge').textContent = 'Яндекс Карты ✓'; $('source-badge').className = 'pill ok'; }
+  if (h.includes('avito.ru') || parsed.pathname.includes('/avito')) { $('source-badge').textContent = 'Avito ✓'; $('source-badge').className = 'pill ok'; }
+  else if (h.includes('2gis.') || parsed.pathname.includes('/2gis')) { $('source-badge').textContent = '2ГИС ✓'; $('source-badge').className = 'pill ok'; }
+  else if ((h.includes('yandex.') && parsed.pathname.startsWith('/maps')) || parsed.pathname.includes('/yandex-maps')) { $('source-badge').textContent = 'Яндекс Карты ✓'; $('source-badge').className = 'pill ok'; }
   else if (h.includes('wildberries') || h.includes('ozon')) { $('source-badge').textContent = 'Маркетплейс ✓'; $('source-badge').className = 'pill ok'; }
   else { $('source-badge').textContent = 'HTML-таблица'; $('source-badge').className = 'pill'; }
   return tab;
@@ -302,7 +362,6 @@ $('btn-collect').addEventListener('click', async () => {
       $('collect-note').textContent = 'На текущей странице не найдено карточек списка. Откройте выдачу поиска (Авито, 2ГИС, Яндекс Карты) и прокрутите список.';
       return;
     }
-    // Reset table if source switched; otherwise append + deduplicate!
     if (tableState.source && tableState.source !== result.source) {
       tableState = { source: result.source, filename: result.filename, columns: result.columns, rows: [] };
     } else if (!tableState.source) {
@@ -317,7 +376,7 @@ $('btn-collect').addEventListener('click', async () => {
         added++;
       }
     }
-    $('collect-note').textContent = `✓ ${result.source}: добавлено ${added} новых строк (всего уникальных: ${tableState.rows.length}). Прокрутите список или перейдите на следующую страницу и нажмите «Собрать» ещё раз.`;
+    $('collect-note').textContent = `✓ ${result.source}: добавлено ${added} новых строк (всего уникальных: ${tableState.rows.length}). Можно скачать CSV или запустить ИИ-анализ ниже.`;
     renderTable();
   } catch (err) {
     $('collect-note').textContent = `Ошибка сбора: ${err.message}`;
@@ -350,25 +409,29 @@ $('btn-copy-tsv').addEventListener('click', async () => {
   setTimeout(() => { $('btn-copy-tsv').textContent = '📋'; }, 1400);
 });
 
-async function runTableAi(kind) {
-  if (settings.provider !== 'ollama' && !settings.apiKey) {
-    drawer.open(settings);
+async function runTableAi(kind, customQuery = '') {
+  if (!isAuthConnected(settings)) {
+    authCard.focus();
     return;
   }
   const rows = getFilteredRows().slice(0, 60);
   if (!rows.length) return;
 
   const compactCsv = buildCsv(tableState.columns, rows, { delimiter: ' | ', includeBom: false });
-  const systemPrompt =
-    kind === 'deals'
-      ? 'Ты — аналитик рынка и цен (Авито / маркетплейсы РФ). По таблице объявлений выдели: 1) Медианную цену и разброс, 2) ТОП-5 самых выгодных вариантов (с указанием цены и причины), 3) Подозрительно дешёвые / возможные риски.'
-      : 'Ты — B2B-маркетолог и SDR. По таблице компаний из 2ГИС / Яндекс Карт: 1) Разбей лиды на приоритет A/B (по рейтингу, отзывам, наличию телефона), 2) Выдели 5 самых перспективных компаний, 3) Напиши 1 короткий неспамный шаблон первого касания в Telegram/WhatsApp.';
+  const systemPrompt = customQuery
+    ? 'Ты — сильный аналитик таблиц, цен и B2B-лидов на рынке РФ. Отвечай строго по предоставленной таблице, кратко и структурированно на русском.'
+    : kind === 'deals'
+      ? 'Ты — аналитик рынка и цен (Авито / маркетплейсы РФ). По таблице объявлений выдели:\n## Медианная цена и разброс\n## ТОП-5 самых выгодных вариантов (с ценой и причиной)\n## Подозрительно дешёвые / риски'
+      : kind === 'offer'
+        ? 'Ты — B2B-продажник на рынке РФ. По списку компаний составь:\n## 2 коротких неспамных сообщения для первого касания в Telegram / WhatsApp (до 450 симв.)\n## Персонализация для ТОП-3 компаний из таблицы (какой крючок упомянуть)'
+        : 'Ты — B2B-маркетолог и SDR. По таблице компаний из 2ГИС / Яндекс Карт:\n## Разбивка лидов на приоритет A / B (по рейтингу, отзывам, наличию телефона)\n## ТОП-5 самых перспективных компаний\n## Короткий шаблон первого касания';
 
   const box = $('ai-box');
   box.classList.remove('hidden');
   $('ai-cost-pill').classList.add('hidden');
   $('btn-ai-stop').classList.remove('hidden');
   renderMarkdownSafe(box, 'Анализирую собранную таблицу…');
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
   abortCtrl = new AbortController();
   try {
@@ -378,7 +441,16 @@ async function runTableAi(kind) {
       model: settings.model,
       messages: [
         { role: 'system', content: systemPrompt },
-        { role: 'user', content: `ИСТОЧНИК: ${tableState.source} (строк в выборке: ${rows.length})\n\n${compactCsv}` },
+        {
+          role: 'user',
+          content: [
+            `ИСТОЧНИК: ${tableState.source} (строк в выборке: ${rows.length})`,
+            customQuery ? `ЗАДАЧА ПОЛЬЗОВАТЕЛЯ: ${customQuery}` : '',
+            `\n${compactCsv}`,
+          ]
+            .filter(Boolean)
+            .join('\n'),
+        },
       ],
       signal: abortCtrl.signal,
       onDelta: (_d, full) => renderMarkdownSafe(box, full),
@@ -387,13 +459,13 @@ async function runTableAi(kind) {
     if (res.usage) {
       const rub = estimateCostRub(settings.model, res.usage.prompt_tokens, res.usage.completion_tokens);
       const c = formatRubCost(rub);
-      if (c) {
-        $('ai-cost-pill').textContent = c;
-        $('ai-cost-pill').classList.remove('hidden');
-      }
+      const tok = (res.usage.prompt_tokens || 0) + (res.usage.completion_tokens || 0);
+      $('ai-cost-pill').textContent = c ? `${c} · ${tok} ток.` : `${tok} ток.`;
+      $('ai-cost-pill').classList.remove('hidden');
     }
+    balanceCtrl.refresh();
   } catch (err) {
-    renderMarkdownSafe(box, `⚠️ ${humanizeApiError(err)}`);
+    renderErrorBox(box, err, EXT_SLUG);
   } finally {
     abortCtrl = null;
     $('btn-ai-stop').classList.add('hidden');
@@ -402,16 +474,23 @@ async function runTableAi(kind) {
 
 $('btn-ai-deals').addEventListener('click', () => runTableAi('deals'));
 $('btn-ai-leads').addEventListener('click', () => runTableAi('leads'));
-$('btn-ai-stop').addEventListener('click', () => abortCtrl?.abort());
-
-const drawer = mountSettingsDrawer({
-  container: $('settings-root'),
-  settings,
-  utmCampaign: 'ru-leads-csv',
-  onSave: (next) => { settings = { ...settings, ...next }; },
+$('btn-ai-offer').addEventListener('click', () => runTableAi('offer'));
+$('btn-ai-custom').addEventListener('click', () => {
+  const q = $('ai-custom-input').value.trim();
+  if (q) runTableAi('custom', q);
 });
+$('ai-custom-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const q = $('ai-custom-input').value.trim();
+    if (q) runTableAi('custom', q);
+  }
+});
+$('btn-ai-stop').addEventListener('click', () => abortCtrl?.abort());
 $('btn-settings').addEventListener('click', () => drawer.open(settings));
 
 chrome.tabs.onActivated?.addListener(() => inspectTab());
 chrome.tabs.onUpdated?.addListener((_id, info) => { if (info.status === 'complete') inspectTab(); });
+
 inspectTab();
+balanceCtrl.refresh();
