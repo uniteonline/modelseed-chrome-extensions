@@ -1,9 +1,9 @@
 {
   "extName": {
-    "message": "ИИ-переводчик страниц и пересказ YouTube (Modelseed)"
+    "message": "Переводчик сайтов и пересказ видео для YouTube — ИИ от Modelseed"
   },
   "extDescription": {
-    "message": "Двуязычный ИИ-перевод сайтов (альтернатива DeepL без VPN) + пересказ видео YouTube и статей на Claude, GPT-6 и DeepSeek."
+    "message": "Двуязычный ИИ-переводчик сайтов под каждым абзацем и быстрый пересказ видео для YouTube и длинных статей в боковой панели."
   },
   "actionTitle": {
     "message": "Открыть ИИ-переводчик и пересказ (Alt+T)"

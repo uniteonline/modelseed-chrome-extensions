@@ -1,9 +1,9 @@
 {
   "extName": {
-    "message": "AI Bilingual Page Translator & YouTube Summary (Modelseed)"
+    "message": "Bilingual Web Translator & Video Summary for YouTube — Modelseed"
   },
   "extDescription": {
-    "message": "Bilingual paragraph-by-paragraph AI web translation and instant YouTube / article summaries in your browser side panel."
+    "message": "Bilingual paragraph-by-paragraph AI web translation and instant video summaries for YouTube and long articles in side panel."
   },
   "actionTitle": {
     "message": "Open AI Translator & Video Summary (Alt+T)"
