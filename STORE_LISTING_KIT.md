@@ -2,7 +2,15 @@
 
 Один аккаунт Chrome Web Store ($5 разово) позволяет опубликовать до 20 расширений (все 6 входят в этот разовый платёж); в Microsoft Edge Add-ons и Opera Add-ons публикация бесплатна ($0). Все 6 архивов в `dist/store/*-v0.3.0-store.zip` готовы к прямой загрузке без пересборки.
 
-> **Перед отправкой на модерацию:** опубликуйте текст `PRIVACY.md` по публичному HTTPS-адресу (например, `https://modelseed.dev/privacy-extension/` или ссылка на `PRIVACY.md` в публичном GitHub-репозитории) и укажите его в поле **Privacy Policy URL**.
+> **Готовый Privacy Policy URL (уже опубликован в продакшне):**
+> - Основной (RU): `https://modelseed.dev/privacy-extension/`
+> - Английский (EN): `https://en.modelseed.dev/privacy-extension/`
+>
+> **Готовые графические ассеты для магазина (24-bit RGB PNG, без альфа-канала):**
+> В папке `dist/store-assets/<slug>/` для каждого из 6 расширений лежат:
+> - `01-hero-1280x800.png` (главный баннер 1280×800)
+> - `02-feature-1280x800.png` (второй скриншот 1280×800)
+> - `promo-440x280.png` (малая промо-плитка 440×280)
 
 ---
 
