@@ -5,7 +5,7 @@
  * - promo-440x280.png       (440x280  lossless 24-bit RGB PNG, zero alpha)
  */
 import { createRequire } from 'node:module';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync, inflateSync } from 'node:zlib';
@@ -537,6 +537,64 @@ function buildSlide2Html(item, iconUri, imgA, imgB) {
   </body></html>`;
 }
 
+function buildMarqueeHtml(item, iconUri, shotUri) {
+  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><style>${COMMON_CSS}
+    .marquee-1400 {
+      width: 1400px;
+      height: 560px;
+      position: relative;
+      background:
+        radial-gradient(48% 85% at 78% 28%, rgba(180, 227, 72, 0.18) 0%, transparent 66%),
+        radial-gradient(42% 72% at 14% 92%, rgba(86, 218, 119, 0.09) 0%, transparent 64%),
+        linear-gradient(135deg, #141712 0%, #0b0c0a 56%, #121510 100%);
+      padding: 48px 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 48px;
+      overflow: hidden;
+    }
+    .m-left {
+      position: relative;
+      z-index: 2;
+      max-width: 780px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .m-left h1 { font-size: 46px; line-height: 1.08; }
+    .m-left .subtitle { font-size: 18px; max-width: 680px; }
+    .m-shot {
+      position: relative;
+      z-index: 2;
+      width: 440px;
+      height: 468px;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid rgba(180, 227, 72, 0.34);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+      background: #10120e;
+      flex-shrink: 0;
+    }
+    .m-shot img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+  </style></head><body>
+    <div class="marquee-1400">
+      <div class="grid-overlay"></div>
+      <div class="m-left">
+        <div class="brand-pill"><img src="${iconUri}" alt="" /><span>${item.eyebrow}</span><span class="dot-lime"></span></div>
+        <h1>${item.heroTitle}</h1>
+        <p class="subtitle">${item.heroSub}</p>
+        <div class="trust-strip">
+          <span class="trust-chip lime">+200 кредитов Modelseed</span>
+          <span class="trust-chip">Google / Яндекс вход за 1 клик</span>
+          <span class="trust-chip">152-ФЗ щит · без VPN</span>
+        </div>
+      </div>
+      <div class="m-shot"><img src="${shotUri}" alt="" /></div>
+    </div>
+  </body></html>`;
+}
+
 function buildPromoHtml(item, iconUri) {
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><style>${COMMON_CSS}</style></head><body>
     <div class="promo-440">
@@ -594,7 +652,20 @@ async function run() {
     writeFileSync(join(dir, 'promo-440x280.png'), promoRgb.buf);
     count++;
 
-    console.log(`[OK] ${item.slug.padEnd(22)} | hero=${heroRgb.width}x${heroRgb.height}(ct=${heroRgb.colorType}) | slide2=${s2Rgb.width}x${s2Rgb.height}(ct=${s2Rgb.colorType}) | promo=${promoRgb.width}x${promoRgb.height}(ct=${promoRgb.colorType})`);
+    // 4) Marquee Promo Tile 1400x560
+    await page.setViewportSize({ width: 1400, height: 560 });
+    await page.setContent(buildMarqueeHtml(item, iconUri, dataUriPng(join(SHOTS_DIR, item.heroShot))), { waitUntil: 'load' });
+    await page.evaluate(() => document.fonts.ready);
+    const mqRaw = await page.screenshot({ type: 'png' });
+    const mqRgb = ensureRgb24Png(mqRaw);
+    writeFileSync(join(dir, 'marquee-1400x560.png'), mqRgb.buf);
+    count++;
+
+    // 5) Chrome Web Store Icon 128x128 (copied right alongside all store graphics!)
+    copyFileSync(join(ROOT, 'extensions', item.slug, 'icons', 'icon128.png'), join(dir, 'store-icon-128x128.png'));
+    count++;
+
+    console.log(`[OK] ${item.slug.padEnd(22)} | icon=128x128 | hero=${heroRgb.width}x${heroRgb.height}(ct=${heroRgb.colorType}) | promo=${promoRgb.width}x${promoRgb.height}(ct=${promoRgb.colorType}) | marquee=${mqRgb.width}x${mqRgb.height}(ct=${mqRgb.colorType})`);
   }
 
   await browser.close();
