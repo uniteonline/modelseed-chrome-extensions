@@ -1,0 +1,9 @@
+{
+  "extName": { "message": "Modelseed AI — Browser Assistant & Page Agent (Claude, GPT, DeepSeek, Gemini)" },
+  "extDescription": { "message": "Clean opt-in AI sidebar & interactive page agent for Chrome, Yandex Browser & Edge: Claude 5.6, GPT-6, DeepSeek V4.1, Gemini 4, banking privacy shield, BYOK/Ollama." },
+  "actionTitle": { "message": "Open Modelseed AI (Alt+M)" },
+  "ctxExplain": { "message": "Modelseed AI: Explain selection" },
+  "ctxTranslate": { "message": "Modelseed AI: Translate RU ↔ EN" },
+  "ctxRewrite": { "message": "Modelseed AI: Improve & rewrite" },
+  "ctxSummarize": { "message": "Modelseed AI: Summarize this page" }
+}

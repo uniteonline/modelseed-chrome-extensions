@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>WB & Ozon AI — разбор отзывов</title>
+  <link rel="stylesheet" href="../core/ui-base.css" />
+  <style>
+    :root {
+      --accent: #c026d3;
+      --accent-2: #e879f9;
+      --accent-soft: rgba(192, 38, 211, 0.16);
+    }
+    .btn.primary, .tab-btn.active { color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="../icons/icon32.png" alt="WB & Ozon AI" />
+        <span class="brand-title">WB & Ozon · ИИ-отзывы</span>
+      </div>
+      <div class="topbar-actions">
+        <span id="balance-pill" class="pill hidden"></span>
+        <button id="btn-settings" class="icon-btn" type="button" title="Настройки API">⚙️</button>
+      </div>
+    </header>
+
+    <div class="status-bar">
+      <span id="tab-status" class="status-host">Откройте карточку товара на WB или Ozon…</span>
+      <button id="btn-refresh-tab" class="btn sm" type="button">↻ Считать</button>
+    </div>
+
+    <main class="main-scroll">
+      <div id="no-key-card" class="card accent hidden stack">
+        <div><strong>Подключите бесплатные кредиты Modelseed</strong></div>
+        <div class="meta-note">1 разбор карточки стоит ~0,08 ₽ (DeepSeek V4.1 без VPN, СБП от 100 ₽). Также поддерживается ваш ключ или Ollama.</div>
+        <div class="row">
+          <a class="btn primary sm" href="https://console.modelseed.dev/sign-up?tool=wb-ozon-reviews-ai&utm_source=chrome_ext&utm_medium=sidebar&utm_campaign=wb-ozon-reviews-ai" target="_blank" rel="noopener noreferrer">Получить 200 кредитов →</a>
+          <button id="btn-open-settings-cta" class="btn sm" type="button">Ввести ключ</button>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button id="mode-buyer" class="tab-btn active" type="button">🛒 Покупателю</button>
+        <button id="mode-seller" class="tab-btn" type="button">📦 Селлеру (SEO и боли)</button>
+      </div>
+
+      <div class="card stack">
+        <div class="row between">
+          <span class="section-title" style="margin:0;">Товар на вкладке</span>
+          <span id="mp-badge" class="pill">WB / Ozon</span>
+        </div>
+        <div id="product-summary" class="meta-note">Откройте карточку товара на Wildberries или Ozon (прокрутите чуть ниже к отзывам для максимальной точности).</div>
+        <div class="row">
+          <button id="btn-analyze" class="btn primary block" type="button">📊 Разобрать отзывы и карточку</button>
+          <button id="btn-stop" class="btn danger hidden" type="button">Стоп</button>
+        </div>
+      </div>
+
+      <div id="result-wrap" class="stack hidden">
+        <div class="row between">
+          <span class="section-title" style="margin:0;">ИИ-выжимка</span>
+          <div class="row">
+            <span id="cost-pill" class="pill ok hidden"></span>
+            <button id="btn-copy" class="btn sm" type="button">📋</button>
+          </div>
+        </div>
+        <div id="result-box" class="output-box"></div>
+      </div>
+
+      <div class="card stack">
+        <label for="followup-input" class="section-title" style="margin:0;">Уточнить вопрос по этому товару</label>
+        <div class="row">
+          <input id="followup-input" class="input" placeholder="Например: маломерит ли? есть ли запах / брак?" />
+          <button id="btn-ask" class="btn sm" type="button">Спросить</button>
+        </div>
+      </div>
+    </main>
+
+    <footer class="footer-link">
+      🛡️ Кабинеты seller.wb / seller.ozon и банки защищены 152-ФЗ · <a href="https://console.modelseed.dev/wallet?utm_source=chrome_ext&utm_campaign=wb-ozon-reviews-ai" target="_blank" rel="noopener noreferrer">Modelseed</a>
+    </footer>
+  </div>
+  <div id="settings-root"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+{
+  "extName": { "message": "Avito, 2GIS & Yandex Maps → Excel CSV Exporter (+ AI Filter)" },
+  "extDescription": { "message": "Free 1-click export of visible Avito listings, 2GIS & Yandex Maps businesses to Excel UTF-8 CSV with deduplication and optional AI lead/deal scoring." },
+  "actionTitle": { "message": "Open Avito / 2GIS / Yandex Maps CSV Exporter (Alt+L)" }
+}

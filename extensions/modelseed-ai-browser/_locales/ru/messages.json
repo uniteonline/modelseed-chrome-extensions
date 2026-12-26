@@ -1,0 +1,9 @@
+{
+  "extName": { "message": "Modelseed AI — ИИ-ассистент и агент в браузере (Claude, GPT, DeepSeek, Gemini)" },
+  "extDescription": { "message": "ИИ-боковая панель и управляемый агент на странице для Chrome, Яндекс Браузера и Edge без VPN: Claude 5.6, GPT-6, DeepSeek V4.1, Gemini 4 + 152-ФЗ щит банков РФ." },
+  "actionTitle": { "message": "Открыть Modelseed AI (Alt+M)" },
+  "ctxExplain": { "message": "Modelseed AI: объяснить выделенное" },
+  "ctxTranslate": { "message": "Modelseed AI: перевести RU ↔ EN" },
+  "ctxRewrite": { "message": "Modelseed AI: улучшить текст" },
+  "ctxSummarize": { "message": "Modelseed AI: резюме текущей страницы" }
+}

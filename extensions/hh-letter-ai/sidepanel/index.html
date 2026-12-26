@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ИИ-письмо для hh.ru</title>
+  <link rel="stylesheet" href="../core/ui-base.css" />
+  <style>
+    :root {
+      --accent: #f43f5e;
+      --accent-2: #fb7185;
+      --accent-soft: rgba(244, 63, 94, 0.14);
+    }
+    .btn.primary { color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="../icons/icon32.png" alt="hh.ru AI" />
+        <span class="brand-title">ИИ-письмо для hh.ru</span>
+      </div>
+      <div class="topbar-actions">
+        <span id="balance-pill" class="pill hidden"></span>
+        <button id="btn-settings" class="icon-btn" type="button" title="Настройки API">⚙️</button>
+      </div>
+    </header>
+
+    <div class="status-bar">
+      <span id="tab-status" class="status-host">Откройте вакансию на hh.ru…</span>
+      <button id="btn-refresh-tab" class="btn sm" type="button">↻ Считать</button>
+    </div>
+
+    <main class="main-scroll">
+      <div id="no-key-card" class="card accent hidden stack">
+        <div><strong>Нужен API-ключ для генерации писем</strong></div>
+        <div class="meta-note">Подключите бесплатные 200+ кредитов Modelseed (без VPN, СБП, ~0,10 ₽ за письмо) или укажите свой ключ / Ollama в настройках.</div>
+        <div class="row">
+          <a class="btn primary sm" href="https://console.modelseed.dev/sign-up?tool=hh-letter-ai&utm_source=chrome_ext&utm_medium=sidebar&utm_campaign=hh-letter-ai" target="_blank" rel="noopener noreferrer">Получить 200 кредитов →</a>
+          <button id="btn-open-settings-cta" class="btn sm" type="button">Ввести ключ</button>
+        </div>
+      </div>
+
+      <div id="vacancy-card" class="card stack">
+        <div class="row between">
+          <span class="section-title" style="margin:0;">Текущая вакансия</span>
+          <span id="vacancy-badge" class="pill">Ожидание hh.ru</span>
+        </div>
+        <div id="vacancy-summary" class="meta-note">Откройте любую страницу вида <code>hh.ru/vacancy/...</code> и нажмите «Сгенерировать письмо».</div>
+      </div>
+
+      <div class="card stack">
+        <div class="row between">
+          <label for="resume-input" class="section-title" style="margin:0;">Моё резюме / ключевой опыт</label>
+          <span id="resume-chars" class="meta-note">0 симв.</span>
+        </div>
+        <textarea id="resume-input" class="textarea" rows="4" placeholder="Вставьте кратко свой опыт, стек, достижения с цифрами и желаемую роль. Хранится только локально в вашем браузере."></textarea>
+        <div class="row wrap">
+          <div style="flex:1; min-width:140px;">
+            <label for="tone-select" class="label">Стиль письма</label>
+            <select id="tone-select" class="select">
+              <option value="balanced">Уверенно и по делу (5–7 предложений)</option>
+              <option value="short">Коротко для быстрого HR (3–4 предложения)</option>
+              <option value="senior">Senior / фокус на кейсы и метрики</option>
+              <option value="junior">Junior / мотивация и пет-проекты</option>
+            </select>
+          </div>
+        </div>
+        <label class="row" style="font-size:12px; cursor:pointer;">
+          <input id="chk-fit" type="checkbox" checked />
+          <span>Сначала кратко показать совпадение навыков и пробелы</span>
+        </label>
+        <div class="row">
+          <button id="btn-generate" class="btn primary block" type="button">✨ Сгенерировать письмо под вакансию</button>
+          <button id="btn-stop" class="btn danger hidden" type="button">Стоп</button>
+        </div>
+      </div>
+
+      <div id="result-wrap" class="stack hidden">
+        <div class="row between">
+          <span class="section-title" style="margin:0;">Черновик письма</span>
+          <span id="cost-pill" class="pill ok hidden"></span>
+        </div>
+        <div id="result-box" class="output-box"></div>
+        <div class="row wrap">
+          <button id="btn-copy" class="btn sm" type="button">📋 Копировать письмо</button>
+          <button id="btn-insert" class="btn primary sm" type="button">✍️ Вставить в поле отклика hh.ru</button>
+        </div>
+        <div id="insert-note" class="meta-note">Кнопка вставляет только текст черновика — отправку вы всегда подтверждаете сами.</div>
+      </div>
+    </main>
+
+    <footer class="footer-link">
+      🛡️ 152-ФЗ: банки и Госуслуги заблокированы · <a href="https://console.modelseed.dev/wallet?utm_source=chrome_ext&utm_campaign=hh-letter-ai" target="_blank" rel="noopener noreferrer">Баланс Modelseed (СБП)</a>
+    </footer>
+  </div>
+  <div id="settings-root"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

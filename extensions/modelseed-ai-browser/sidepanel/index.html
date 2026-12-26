@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Modelseed AI — ИИ-ассистент и агент в браузере</title>
+  <link rel="stylesheet" href="../core/ui-base.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="../icons/icon32.png" alt="Modelseed AI" />
+        <span class="brand-title">Modelseed AI</span>
+      </div>
+      <div class="topbar-actions">
+        <a id="balance-pill" class="pill hidden" href="https://console.modelseed.dev/wallet?utm_source=chrome_ext&utm_campaign=modelseed-ai-browser" target="_blank" rel="noopener noreferrer" title="Пополнить баланс (СБП / USDT)"></a>
+        <button id="btn-clear-chat" class="icon-btn" type="button" title="Новый диалог">🗑️</button>
+        <button id="btn-settings" class="icon-btn" type="button" title="Настройки API и 152-ФЗ">⚙️</button>
+      </div>
+    </header>
+
+    <div class="status-bar">
+      <span id="shield-status" class="status-host">🛡️ 152-ФЗ активна · доступ только по клику</span>
+      <span id="shield-pill" class="pill ok">152-ФЗ ✓</span>
+    </div>
+
+    <div style="padding: 8px 12px 0 12px; flex-shrink:0;">
+      <div class="tabs" role="tablist">
+        <button id="tab-chat" class="tab-btn active" type="button">💬 Чат + Страница</button>
+        <button id="tab-agent" class="tab-btn" type="button">🤖 Агент на странице</button>
+      </div>
+    </div>
+
+    <main id="chat-feed" class="main-scroll">
+      <div id="no-key-card" class="card accent hidden stack">
+        <div><strong>Claude 5.6, GPT-6, DeepSeek V4.1 и Gemini 4 без VPN</strong></div>
+        <div class="meta-note">Оплата только за реальные токены (~0,05–0,20 ₽ за запрос, СБП от 100 ₽). Получите 200+ бесплатных кредитов или подключите локальный Ollama.</div>
+        <div class="row">
+          <a class="btn primary sm" href="https://console.modelseed.dev/sign-up?tool=modelseed-ai-browser&utm_source=chrome_ext&utm_medium=sidebar&utm_campaign=modelseed-ai-browser" target="_blank" rel="noopener noreferrer">Получить 200 кредитов →</a>
+          <button id="btn-open-settings-cta" class="btn sm" type="button">Ввести API-ключ</button>
+        </div>
+      </div>
+
+      <div id="privacy-block-card" class="card danger hidden stack">
+        <div><strong>⛔ Страница защищена щитом 152-ФЗ</strong></div>
+        <div id="privacy-block-detail" class="meta-note"></div>
+      </div>
+
+      <div id="welcome-card" class="card stack">
+        <div id="welcome-title"><strong>Готов помочь с текущей вкладкой</strong></div>
+        <div id="welcome-desc" class="meta-note">В режиме «Чат + Страница» быстро резюмирует, переводит и отвечает по контексту. В режиме «Агент на странице» сам кликает, заполняет формы, листает и извлекает ответ с подтверждением опасных действий.</div>
+        <div id="quick-chips" class="row wrap">
+          <button class="chip" data-quick="summarize" type="button">⚡ Резюме страницы</button>
+          <button class="chip" data-quick="translate" type="button">🌐 Перевод RU ↔ EN</button>
+          <button class="chip" data-quick="facts" type="button">📋 Извлечь цены и факты</button>
+          <button class="chip" data-quick="explain" type="button">💡 Объяснить простыми словами</button>
+        </div>
+      </div>
+    </main>
+
+    <div id="confirm-bar" class="card accent hidden" style="margin: 0 12px 8px 12px; flex-shrink:0;">
+      <div class="stack">
+        <div><strong>⚠️ Подтвердите действие агента на странице</strong></div>
+        <div id="confirm-detail" class="meta-note"></div>
+        <div class="row">
+          <button id="btn-confirm-yes" class="btn primary sm" type="button">✅ Разрешить шаг</button>
+          <button id="btn-confirm-no" class="btn danger sm" type="button">⛔ Отменить</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="composer">
+      <div class="row between wrap">
+        <select id="quick-model" class="select" style="width:auto; flex:1; min-width:155px; padding:5px 8px; font-size:11.5px;"></select>
+        <label id="attach-wrap" class="row" style="font-size:11.5px; color:var(--muted); cursor:pointer;">
+          <input id="chk-attach-page" type="checkbox" checked />
+          <span>Контекст вкладки</span>
+        </label>
+      </div>
+      <div class="row">
+        <textarea id="prompt-input" class="textarea" rows="2" style="min-height:46px;" placeholder="Задайте вопрос по странице или задачу агенту… (Enter — отправить)"></textarea>
+        <button id="btn-send" class="btn primary" type="button" style="height:46px; padding:0 14px;">➤</button>
+        <button id="btn-stop" class="btn danger hidden" type="button" style="height:46px; padding:0 12px;">■</button>
+      </div>
+    </div>
+  </div>
+  <div id="settings-root"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

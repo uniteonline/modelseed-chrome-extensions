@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Экспорт Авито / 2ГИС / Яндекс Карт → CSV</title>
+  <link rel="stylesheet" href="../core/ui-base.css" />
+  <style>
+    :root {
+      --accent: #f59e0b;
+      --accent-2: #fbbf24;
+      --accent-soft: rgba(245, 158, 11, 0.16);
+    }
+    .btn.primary, .tab-btn.active { color: #161005; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="../icons/icon32.png" alt="RU Leads CSV" />
+        <span class="brand-title">Авито / 2ГИС / Карты → CSV</span>
+      </div>
+      <div class="topbar-actions">
+        <span id="count-pill" class="pill ok">0 строк</span>
+        <button id="btn-settings" class="icon-btn" type="button" title="Настройки ИИ (опционально)">⚙️</button>
+      </div>
+    </header>
+
+    <div class="status-bar">
+      <span id="tab-status" class="status-host">Откройте Авито, 2ГИС или Яндекс Карты…</span>
+      <span id="source-badge" class="pill">Готов</span>
+    </div>
+
+    <main class="main-scroll">
+      <div class="card stack">
+        <div class="meta-note">Сбор и выгрузка в Excel CSV работают <strong>100% бесплатно без API-ключа</strong>. Открывайте страницу, жмите «Собрать» — при переходе на 2-ю страницу новые строки добавятся без дублей.</div>
+        <div class="row">
+          <button id="btn-collect" class="btn primary block" type="button">➕ Собрать с текущей страницы</button>
+          <button id="btn-clear" class="btn sm" type="button" title="Очистить собранную таблицу">🗑️</button>
+        </div>
+        <div class="row">
+          <input id="filter-input" class="input" placeholder="Фильтр по названию, городу, рубрике или цене…" />
+        </div>
+        <div class="row">
+          <button id="btn-export-csv" class="btn block" type="button" disabled>📥 Скачать CSV для Excel (UTF-8)</button>
+          <button id="btn-copy-tsv" class="btn sm" type="button" disabled title="Копировать таблицу для вставки в Google Sheets / Excel">📋</button>
+        </div>
+        <div id="collect-note" class="meta-note"></div>
+      </div>
+
+      <div id="table-card" class="card stack hidden">
+        <div class="row between">
+          <span class="section-title" style="margin:0;">Предпросмотр таблицы</span>
+          <span id="visible-count" class="meta-note"></span>
+        </div>
+        <div class="table-wrap">
+          <table id="preview-table" class="data-table"></table>
+        </div>
+      </div>
+
+      <div class="card stack">
+        <div class="row between">
+          <span class="section-title" style="margin:0;">✨ ИИ-анализ таблицы (опционально)</span>
+          <span id="ai-cost-pill" class="pill ok hidden"></span>
+        </div>
+        <div class="meta-note">Найдёт самые выгодные объявления / отфильтрует B2B-лиды и напишет короткий оффер для первого касания (через Modelseed или Ollama).</div>
+        <div class="row wrap">
+          <button id="btn-ai-deals" class="chip" type="button" disabled>💰 Найти лучшие цены / сделки</button>
+          <button id="btn-ai-leads" class="chip" type="button" disabled>🎯 Скоринг B2B-лидов + оффер</button>
+          <button id="btn-ai-stop" class="btn danger sm hidden" type="button">Стоп</button>
+        </div>
+        <div id="ai-box" class="output-box hidden"></div>
+      </div>
+    </main>
+
+    <footer class="footer-link">
+      🛡️ 152-ФЗ: банки и Госуслуги заблокированы · <a href="https://console.modelseed.dev/sign-up?tool=ru-leads-csv&utm_source=chrome_ext&utm_campaign=ru-leads-csv" target="_blank" rel="noopener noreferrer">200 бесплатных ИИ-кредитов Modelseed</a>
+    </footer>
+  </div>
+  <div id="settings-root"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
