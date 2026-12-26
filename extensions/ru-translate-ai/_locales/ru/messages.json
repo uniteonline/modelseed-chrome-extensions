@@ -1,5 +1,11 @@
 {
-  "extName": { "message": "ИИ-переводчик страниц и пересказ YouTube (Modelseed)" },
-  "extDescription": { "message": "Иммерсивный двуязычный ИИ-перевод сайтов (замена DeepL без VPN) + краткий пересказ видео YouTube и длинных статей с выбором модели Claude, GPT-6, DeepSeek." },
-  "actionTitle": { "message": "Открыть ИИ-переводчик и пересказ (Alt+T)" }
+  "extName": {
+    "message": "ИИ-переводчик страниц и пересказ YouTube (Modelseed)"
+  },
+  "extDescription": {
+    "message": "Двуязычный ИИ-перевод сайтов (альтернатива DeepL без VPN) + пересказ видео YouTube и статей на Claude, GPT-6 и DeepSeek."
+  },
+  "actionTitle": {
+    "message": "Открыть ИИ-переводчик и пересказ (Alt+T)"
+  }
 }

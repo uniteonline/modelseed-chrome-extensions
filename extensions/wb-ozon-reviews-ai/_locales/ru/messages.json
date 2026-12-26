@@ -1,5 +1,11 @@
 {
-  "extName": { "message": "WB & Ozon AI — ИИ-анализ отзывов, минусов и карточек товаров" },
-  "extDescription": { "message": "Мгновенная сводка отзывов на Wildberries и Ozon: реальные плюсы, брак и вердикт для покупателя, а также анализ 1–3★ болей и SEO-оптимизация карточки для селлера." },
-  "actionTitle": { "message": "Открыть WB & Ozon AI-разбор (Alt+W)" }
+  "extName": {
+    "message": "WB & Ozon AI — ИИ-анализ отзывов, минусов и карточек товаров"
+  },
+  "extDescription": {
+    "message": "Сводка отзывов Wildberries и Ozon за 5 сек: плюсы, брак и чек-лист ПВЗ для покупателя, анализ болей 1–3★ и SEO для селлера."
+  },
+  "actionTitle": {
+    "message": "Открыть WB & Ozon AI-разбор (Alt+W)"
+  }
 }

@@ -215,5 +215,8 @@ for (const slug of Object.keys(GLYPHS)) {
   for (const size of SIZES) {
     writeFileSync(join(dir, `icon${size}.png`), renderIcon(slug, size));
   }
-  console.log(`Generated unified Obsidian-Lime icons for ${slug}`);
+  const storeAssetDir = join(ROOT, 'dist', 'store-assets', slug);
+  mkdirSync(storeAssetDir, { recursive: true });
+  writeFileSync(join(storeAssetDir, 'logo-300x300.png'), renderIcon(slug, 300));
+  console.log(`Generated unified Obsidian-Lime icons (+ 300x300 Edge logo) for ${slug}`);
 }

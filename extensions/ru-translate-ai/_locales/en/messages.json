@@ -1,5 +1,11 @@
 {
-  "extName": { "message": "AI Bilingual Page Translator & YouTube Summary (Modelseed)" },
-  "extDescription": { "message": "Immersive paragraph-by-paragraph AI web translation and instant YouTube / article summaries in Chrome side panel with selectable LLM models." },
-  "actionTitle": { "message": "Open AI Translator & Video Summary (Alt+T)" }
+  "extName": {
+    "message": "AI Bilingual Page Translator & YouTube Summary (Modelseed)"
+  },
+  "extDescription": {
+    "message": "Bilingual paragraph-by-paragraph AI web translation and instant YouTube / article summaries in your browser side panel."
+  },
+  "actionTitle": {
+    "message": "Open AI Translator & Video Summary (Alt+T)"
+  }
 }

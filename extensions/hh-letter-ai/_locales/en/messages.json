@@ -1,5 +1,11 @@
 {
-  "extName": { "message": "hh.ru AI Cover Letter — Vacancy Fit & Draft Assistant" },
-  "extDescription": { "message": "Generate tailored cover letters for hh.ru vacancies using your saved resume, check skill match gaps, and insert drafts in 1 click (manual submit)." },
-  "actionTitle": { "message": "Open hh.ru AI Cover Letter (Alt+H)" }
+  "extName": {
+    "message": "hh.ru AI Cover Letter — Vacancy Fit & Draft Assistant"
+  },
+  "extDescription": {
+    "message": "Tailored cover letters for hh.ru vacancies using your local resume, skill match analysis, and 1-click draft insert."
+  },
+  "actionTitle": {
+    "message": "Open hh.ru AI Cover Letter (Alt+H)"
+  }
 }
