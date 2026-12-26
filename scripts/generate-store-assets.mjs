@@ -582,8 +582,8 @@ function buildMarqueeHtml(item, iconUri, shotUri) {
       <div class="grid-overlay"></div>
       <div class="m-left">
         <div class="brand-pill"><img src="${iconUri}" alt="" /><span>${item.eyebrow}</span><span class="dot-lime"></span></div>
-        <h1>${item.heroTitle}</h1>
-        <p class="subtitle">${item.heroSub}</p>
+        <h1>${item.h1}</h1>
+        <p class="subtitle">${item.sub}</p>
         <div class="trust-strip">
           <span class="trust-chip lime">+200 кредитов Modelseed</span>
           <span class="trust-chip">Google / Яндекс вход за 1 клик</span>
