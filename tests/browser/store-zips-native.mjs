@@ -49,7 +49,9 @@ function resolvePuppeteer() {
 
 const puppeteer = (await import(pathToFileURL(resolvePuppeteer()))).default;
 
-function extractStoreZip(slug, version = '0.3.0') {
+const PKG_VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
+
+function extractStoreZip(slug, version = PKG_VERSION) {
   const zipPath = join(ROOT, 'dist', 'store', `${slug}-v${version}-store.zip`);
   assert.ok(existsSync(zipPath), `Missing release store ZIP: ${zipPath} (run npm run build first)`);
   const tmpDir = mkdtempSync(join(tmpdir(), `ms-store-zip-${slug}-`));

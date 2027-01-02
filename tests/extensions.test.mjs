@@ -259,11 +259,12 @@ test('browser assistant onboarding can send a first chat without page access and
 });
 
 test('all 6 extensions satisfy Chrome Web Store MV3, minimal permissions, Obsidian UI & zero-innerHTML security', () => {
+  const pkgVersion = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
   for (const slug of EXT_SLUGS) {
     const dir = join(ROOT, 'extensions', slug);
     const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
     assert.equal(manifest.manifest_version, 3, `${slug} must use MV3`);
-    assert.equal(manifest.version, '0.3.0', `${slug} must be v0.3.0`);
+    assert.equal(manifest.version, pkgVersion, `${slug} version must match package.json (${pkgVersion})`);
     assert.ok(!manifest.host_permissions.includes('<all_urls>'), `${slug} must not request <all_urls>`);
     assert.ok(manifest.host_permissions.includes('https://console.modelseed.dev/*'), `${slug} must allow console.modelseed.dev for OAuth`);
     assert.ok(manifest.host_permissions.includes('https://ruapi.modelseed.dev/*'), `${slug} must allow ruapi.modelseed.dev`);
