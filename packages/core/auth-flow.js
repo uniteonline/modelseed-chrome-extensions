@@ -1,10 +1,11 @@
 /**
  * 1-click Google (Gmail) & Yandex ID OAuth device flow for Modelseed Chrome Extensions.
  * Connects directly to https://console.modelseed.dev — automatically creates a Modelseed
- * account (with 200+ free welcome credits for new users) and provisions an API key (sk-...).
+ * account (welcome credits for eligible new users) and provisions an API key (sk-...).
  */
 
 export const CONSOLE_ORIGIN = 'https://console.modelseed.dev';
+export const PENDING_EXTENSION_OAUTH_KEY = 'pendingExtensionOAuth';
 
 export function buildWalletUrl(extSlug, medium = 'sidebar') {
   const params = new URLSearchParams({
@@ -52,9 +53,12 @@ export async function startExtensionOAuth({
   lng = 'ru',
   fetcher = fetch,
   openTab = null,
+  onStarted = null,
+  signal,
 }) {
   const res = await fetcher(`${CONSOLE_ORIGIN}/api/installer/device/start`, {
     method: 'POST',
+    signal,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       label: String(extLabel || `Modelseed · ${extSlug}`).slice(0, 60),
@@ -78,6 +82,17 @@ export async function startExtensionOAuth({
   const { device_code: deviceCode, user_code: userCode, interval = 5, expires_in: expiresIn = 600 } = payload.data;
   const state = generateOAuthState();
   const loginUrl = buildExtensionLoginUrl({ provider, state, userCode, extSlug, lng });
+  const started = {
+    deviceCode,
+    userCode,
+    loginUrl,
+    intervalSec: Math.max(5, Number(interval) || 5),
+    expiresIn,
+  };
+
+  // Persist the device code before opening the login tab. Closing the side panel
+  // must not discard the only handle that can finish this authorization.
+  await onStarted?.(started);
 
   if (typeof openTab === 'function') {
     await openTab(loginUrl);
@@ -85,88 +100,46 @@ export async function startExtensionOAuth({
     await chrome.tabs.create({ url: loginUrl });
   }
 
-  return { deviceCode, userCode, loginUrl, intervalSec: Math.max(5, Number(interval) || 5), expiresIn };
+  return started;
 }
 
-export async function pollExtensionOAuth({
-  deviceCode,
-  intervalSec = 5,
-  timeoutMs = 10 * 60_000,
-  signal,
-  onTick,
-  fetcher = fetch,
-  sleep = (ms, sig) =>
-    new Promise((resolve, reject) => {
-      if (sig?.aborted) return reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
-      const timer = setTimeout(resolve, ms);
-      sig?.addEventListener?.(
-        'abort',
-        () => {
-          clearTimeout(timer);
-          reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
-        },
-        { once: true }
-      );
-    }),
-}) {
-  const startedAt = Date.now();
-  let delayMs = Math.max(5000, intervalSec * 1000);
+export function createPendingExtensionOAuth(started, provider, extSlug, now = Date.now()) {
+  return {
+    deviceCode: started.deviceCode,
+    userCode: started.userCode,
+    loginUrl: started.loginUrl,
+    intervalSec: started.intervalSec,
+    provider,
+    extSlug,
+    expiresAt: now + Number(started.expiresIn || 600) * 1000,
+  };
+}
 
-  while (Date.now() - startedAt < timeoutMs) {
-    await sleep(delayMs, signal);
-    if (signal?.aborted) throw Object.assign(new Error('Aborted'), { name: 'AbortError' });
+export const OAUTH_EXPIRED = 'Время входа истекло. Нажмите кнопку входа ещё раз.';
 
-    let res;
-    try {
-      res = await fetcher(`${CONSOLE_ORIGIN}/api/installer/device/poll`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ device_code: deviceCode }),
-        signal,
-      });
-    } catch (err) {
-      if (err?.name === 'AbortError') throw err;
-      onTick?.({ status: 'network_retry' });
-      continue;
-    }
-
-    if (res.status === 202) {
-      onTick?.({ status: 'pending' });
-      continue;
-    }
-
-    let payload = null;
-    try {
-      payload = await res.json();
-    } catch {}
-
-    if (res.status === 429) {
-      delayMs = Math.min(10_000, delayMs + 1000);
-      onTick?.({ status: 'slow_down' });
-      continue;
-    }
-    if (res.status === 410) {
-      throw new Error('Время входа истекло (10 мин). Нажмите кнопку входа ещё раз.');
-    }
-    if (res.status === 403) {
-      throw new Error('Вход был отклонён. Попробуйте войти снова.');
-    }
-    if (res.status === 200 && payload?.success && payload?.data?.api_key) {
-      // Acknowledge receipt so portal wipes temporary pending ciphertext
-      fetcher(`${CONSOLE_ORIGIN}/api/installer/device/ack`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ device_code: deviceCode }),
-      }).catch(() => {});
-      return {
-        apiKey: payload.data.api_key,
-        account: payload.data.account || null,
-        deviceId: payload.data.device_id || '',
-      };
-    }
-
-    throw new Error(`Ошибка проверки входа (${payload?.code || res.status})`);
+// One attempt only. The worker schedules each retry, including after eviction.
+// Never acknowledge delivery here: the caller must durably save the key first.
+export async function requestDeviceStatus(pending, fetcher = fetch) {
+  const action = pending.saved ? 'ack' : 'poll';
+  let res;
+  try {
+    res = await fetcher(`${CONSOLE_ORIGIN}/api/installer/device/${action}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ device_code: pending.deviceCode }),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    return { retry: true };
   }
-
-  throw new Error('Время ожидания входа истекло. Попробуйте ещё раз.');
+  if (res.status === 202 || res.status >= 500) return { retry: true };
+  if (res.status === 429) return { retry: true, slowDown: true };
+  if (pending.saved) return { acknowledged: res.ok };
+  if (res.status === 410) return { error: OAUTH_EXPIRED };
+  if (res.status === 403) return { error: 'Вход был отклонён. Попробуйте войти снова.' };
+  if (res.status === 409) return { error: 'Этот код уже использован. Войдите снова.' };
+  if (res.status !== 200) return { error: `Ошибка проверки входа (${res.status})` };
+  const payload = await res.json().catch(() => null);
+  if (!payload?.success || !payload.data?.api_key) return { retry: true };
+  return { apiKey: payload.data.api_key, account: payload.data.account };
 }

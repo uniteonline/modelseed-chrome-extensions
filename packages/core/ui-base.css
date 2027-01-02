@@ -236,6 +236,15 @@ svg { flex-shrink: 0; display: block; }
 :root[data-theme='light'] .topup-pill { color: #3f6212; }
 .topup-pill:hover { background: var(--lime); color: var(--lime-ink); border-color: var(--lime); }
 
+@media (max-width: 390px) {
+  .brand { flex: 1 1 auto; }
+  .topup-pill span { display: none; }
+  .balance-chip { max-width: 108px; padding: 0 6px; overflow: hidden; }
+  .balance-num { max-width: 68px; overflow: hidden; text-overflow: ellipsis; }
+}
+
+body.browser-assistant #btn-topup { display: none; }
+
 .icon-btn {
   display: inline-flex;
   align-items: center;

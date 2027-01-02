@@ -1,7 +1,8 @@
 import { checkUrlPrivacy } from '../core/privacy-152fz.js';
+import { classifyPageAccess } from '../core/chat-flow.js';
 import { buildCsv } from '../core/csv.js';
 import { estimateCostRub, formatRubCost, streamChatCompletion } from '../core/api-client.js';
-import { getActiveTab, loadSettings, triggerCsvDownload } from '../core/chrome-helpers.js';
+import { ensureHostPermission, getActiveTab, loadSettings, triggerCsvDownload } from '../core/chrome-helpers.js';
 import { hydrateIcons, svgIcon } from '../core/icons.js';
 import { renderMarkdownSafe } from '../core/markdown.js';
 import {
@@ -261,7 +262,7 @@ const authCard = mountAuthCard({
   extSlug: EXT_SLUG,
   extLabel: 'Modelseed · Лиды и ИИ CSV',
   headline: 'ИИ-скоринг лидов и выгрузка CSV',
-  subtitle: 'Войдите через Google или Яндекс — аккаунт Modelseed и +200 бесплатных кредитов создадутся автоматически. Сбор CSV доступен сразу.',
+  subtitle: 'Сбор CSV доступен сразу.',
   getSettings: () => settings,
   onConnected: async (partial) => {
     settings = { ...settings, ...partial };
@@ -322,17 +323,41 @@ function renderTable() {
   tbl.append(thead, tbody);
 }
 
+async function execOnTab(tab, func, args = []) {
+  const call = () =>
+    chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func,
+      ...(args.length ? { args } : {}),
+    });
+  try {
+    return await call();
+  } catch (err) {
+    if (/Cannot access contents of|permission/i.test(String(err?.message || '')) && tab.url) {
+      const ok = await ensureHostPermission(tab.url);
+      if (ok) return await call();
+    }
+    throw err;
+  }
+}
+
 async function inspectTab() {
   const tab = await getActiveTab();
   const url = tab?.url || '';
   const privacy = checkUrlPrivacy(url, { mode: settings.privacyMode });
+  const access = classifyPageAccess(tab, privacy);
   const dot = $('context-dot');
-  if (privacy.blocked) {
-    dot.className = 'context-dot danger';
-    $('tab-status').textContent = `152-ФЗ: ${privacy.host || 'внутренняя страница'}`;
-    $('source-badge').textContent = '152-ФЗ';
-    $('source-badge').className = 'badge danger';
-    $('btn-collect').disabled = true;
+  if (!access.allowed) {
+    const isPrivacyBlock = access.reason === 'privacy_152fz';
+    dot.className = isPrivacyBlock ? 'context-dot danger' : 'context-dot warn';
+    $('tab-status').textContent = isPrivacyBlock
+      ? `152-ФЗ: ${privacy.host}`
+      : access.reason === 'permission_required'
+        ? 'Откройте сайт и нажмите Alt+L для доступа'
+        : `Внутренняя страница (${privacy.host || 'browser'})`;
+    $('source-badge').textContent = isPrivacyBlock ? '152-ФЗ' : 'По клику';
+    $('source-badge').className = isPrivacyBlock ? 'badge danger' : 'badge warn';
+    $('btn-collect').disabled = isPrivacyBlock;
     return null;
   }
   let parsed;
@@ -351,12 +376,12 @@ async function inspectTab() {
 
 $('btn-collect').addEventListener('click', async () => {
   const tab = await inspectTab();
-  if (!tab) return;
+  if (!tab) {
+    $('collect-note').textContent = 'Нет доступа к текущей вкладке. Откройте Авито, 2ГИС, Яндекс Карты или таблицу и нажмите Alt+L.';
+    return;
+  }
   try {
-    const [{ result }] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: injectedExtractRows,
-    });
+    const [{ result }] = await execOnTab(tab, injectedExtractRows);
     if (!result || !result.rows.length) {
       $('collect-note').textContent = 'Карточки не найдены. Откройте выдачу поиска (Авито, 2ГИС, Яндекс Карты) и прокрутите список.';
       return;
@@ -491,6 +516,10 @@ $('ai-custom-input').addEventListener('keydown', (e) => {
 });
 $('btn-ai-stop').addEventListener('click', () => abortCtrl?.abort());
 $('btn-settings').addEventListener('click', () => drawer.open(settings));
+
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg?.type === 'REFRESH_TAB_ACCESS') inspectTab();
+});
 
 chrome.tabs.onActivated?.addListener(() => inspectTab());
 chrome.tabs.onUpdated?.addListener((_id, info) => { if (info.status === 'complete') inspectTab(); });

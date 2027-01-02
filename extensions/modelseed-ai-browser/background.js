@@ -1,3 +1,7 @@
+import { installOAuthWorker } from './core/oauth-worker.js';
+
+installOAuthWorker();
+
 const MENU_ITEMS = [
   { id: 'ms-explain', key: 'ctxExplain', contexts: ['selection'] },
   { id: 'ms-translate', key: 'ctxTranslate', contexts: ['selection'] },
@@ -18,11 +22,19 @@ function setupMenus() {
 }
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true }).catch(() => {});
+  // Reset the persisted auto-toggle preference on upgrade. Chrome's built-in
+  // toggle can open a panel without granting the action's activeTab permission.
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => {});
   setupMenus();
 });
 
-chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true }).catch(() => {});
+chrome.action.onClicked.addListener((tab) => {
+  // Call open synchronously in the user gesture. An already open panel also
+  // needs to refresh its access indicator after the user invokes Alt+M.
+  chrome.sidePanel.open({ windowId: tab.windowId })
+    .then(() => chrome.runtime.sendMessage({ type: 'REFRESH_TAB_ACCESS' }))
+    .catch(() => {});
+});
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (!tab?.id) return;

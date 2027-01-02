@@ -1,4 +1,5 @@
 import { checkUrlPrivacy } from '../core/privacy-152fz.js';
+import { classifyPageAccess } from '../core/chat-flow.js';
 import { completeJsonChat, estimateCostRub, formatRubCost, streamChatCompletion } from '../core/api-client.js';
 import { ensureHostPermission, getActiveTab, loadSettings } from '../core/chrome-helpers.js';
 import { hydrateIcons, svgIcon } from '../core/icons.js';
@@ -146,7 +147,7 @@ const authCard = mountAuthCard({
   extSlug: EXT_SLUG,
   extLabel: 'Modelseed · ИИ-переводчик',
   headline: 'ИИ-перевод сайтов и пересказ YouTube',
-  subtitle: 'Войдите через Google или Яндекс — аккаунт Modelseed и +200 бесплатных кредитов создадутся автоматически (без VPN, ~0,04 ₽ за страницу).',
+  subtitle: 'Без VPN, ~0,04 ₽ за страницу.',
   getSettings: () => settings,
   onConnected: async (partial) => {
     settings = { ...settings, ...partial };
@@ -200,27 +201,42 @@ async function inspectTab() {
   const tab = await getActiveTab();
   const url = tab?.url || '';
   const privacy = checkUrlPrivacy(url, { mode: settings.privacyMode });
+  const access = classifyPageAccess(tab, privacy);
   const dot = $('context-dot');
-  if (privacy.blocked) {
-    const noPerm = !url;
-    dot.className = privacy.reason === 'privacy_152fz' ? 'context-dot danger' : 'context-dot warn';
-    $('tab-status').textContent = privacy.reason === 'privacy_152fz'
+  if (!access.allowed) {
+    const isPrivacyBlock = access.reason === 'privacy_152fz';
+    dot.className = isPrivacyBlock ? 'context-dot danger' : 'context-dot warn';
+    $('tab-status').textContent = isPrivacyBlock
       ? `152-ФЗ: ${privacy.host}`
-      : noPerm
+      : access.reason === 'permission_required'
         ? 'Нажмите Alt+T на вкладке для доступа'
         : `Внутренняя страница (${privacy.host || 'browser'})`;
-    $('tab-badge').textContent = privacy.reason === 'privacy_152fz' ? '152-ФЗ' : 'По клику';
-    $('tab-badge').className = privacy.reason === 'privacy_152fz' ? 'badge danger' : 'badge warn';
-    return { tab, blocked: privacy.reason === 'privacy_152fz' };
+    $('tab-badge').textContent = isPrivacyBlock ? '152-ФЗ' : 'По клику';
+    $('tab-badge').className = isPrivacyBlock ? 'badge danger' : 'badge warn';
+    return { tab, access, privacy };
   }
   dot.className = 'context-dot ok';
   let parsed;
-  try { parsed = new URL(url); } catch { return { tab, blocked: false }; }
+  try { parsed = new URL(url); } catch { return { tab, access, privacy }; }
   const isYt = parsed.hostname.includes('youtube.com');
   $('tab-status').textContent = `${parsed.hostname}${parsed.pathname.slice(0, 26)}`;
   $('tab-badge').textContent = isYt ? 'YouTube' : 'Страница';
   $('tab-badge').className = 'badge ok';
-  return { tab, blocked: false };
+  return { tab, access, privacy };
+}
+
+function explainTabUnavailable(access, target = 'result') {
+  const msg = access.reason === 'privacy_152fz'
+    ? 'Страница защищена правилом 152-ФЗ — чтение вкладки отключено. Вы можете вставить текст для перевода вручную.'
+    : access.reason === 'unsupported_page'
+      ? 'Откройте обычный сайт или видео YouTube: внутренние страницы браузера недоступны.'
+      : 'Нет доступа к вкладке. Откройте сайт и нажмите Alt+T (или вставьте фрагмент текста вручную).';
+  if (target === 'bilingual') {
+    $('bilingual-note').textContent = msg;
+  } else {
+    $('result-wrap').classList.remove('hidden');
+    renderMarkdownSafe($('result-box'), msg);
+  }
 }
 
 function parseTranslationsJson(raw) {
@@ -235,8 +251,11 @@ function parseTranslationsJson(raw) {
 // 1-Click Bilingual In-Page Translation
 $('btn-bilingual').addEventListener('click', async () => {
   if (!isAuthConnected(settings)) { authCard.focus(); return; }
-  const { tab, blocked } = await inspectTab();
-  if (blocked || !tab) return;
+  const { tab, access } = await inspectTab();
+  if (!access.allowed || !tab) {
+    explainTabUnavailable(access, 'bilingual');
+    return;
+  }
 
   let collected;
   try {
@@ -303,8 +322,11 @@ $('btn-bilingual').addEventListener('click', async () => {
 });
 
 $('btn-clear-bilingual').addEventListener('click', async () => {
-  const { tab, blocked } = await inspectTab();
-  if (blocked || !tab) return;
+  const { tab, access } = await inspectTab();
+  if (!access.allowed || !tab) {
+    explainTabUnavailable(access, 'bilingual');
+    return;
+  }
   try {
     const [{ result: count }] = await execOnTab(tab, injectedClearBilingual);
     $('bilingual-note').textContent = count > 0 ? `Скрыто блоков перевода: ${count}.` : 'На странице нет встроенного перевода.';
@@ -361,17 +383,27 @@ async function streamIntoResult({ title, systemPrompt, userPrompt }) {
 }
 
 $('btn-translate-fragment').addEventListener('click', async () => {
+  if (!isAuthConnected(settings)) { authCard.focus(); return; }
   let text = $('fragment-input').value.trim();
   if (!text) {
-    const { tab, blocked } = await inspectTab();
-    if (!blocked && tab) {
-      try {
-        const [{ result }] = await execOnTab(tab, injectedReadSelectionOrArticle);
-        text = result.selection || result.text.slice(0, 3500);
-      } catch {}
+    const { tab, access } = await inspectTab();
+    if (!access.allowed || !tab) {
+      explainTabUnavailable(access, 'result');
+      return;
+    }
+    try {
+      const [{ result }] = await execOnTab(tab, injectedReadSelectionOrArticle);
+      text = result.selection || result.text.slice(0, 3500);
+    } catch {
+      explainTabUnavailable({ allowed: false, reason: 'permission_required' }, 'result');
+      return;
     }
   }
-  if (!text) return;
+  if (!text) {
+    $('result-wrap').classList.remove('hidden');
+    renderMarkdownSafe($('result-box'), 'Вставьте текст в поле выше или выделите фрагмент на странице.');
+    return;
+  }
   await streamIntoResult({
     title: 'Перевод фрагмента',
     systemPrompt: `Ты — точный переводчик (уровень DeepL Pro). Переведи текст на ${LANG_NAMES[targetLang]}, сохраняя термины, смысл и живой стиль. Выводи только перевод.`,
@@ -381,8 +413,11 @@ $('btn-translate-fragment').addEventListener('click', async () => {
 
 $('btn-summarize').addEventListener('click', async () => {
   if (!isAuthConnected(settings)) { authCard.focus(); return; }
-  const { tab, blocked } = await inspectTab();
-  if (blocked || !tab) return;
+  const { tab, access } = await inspectTab();
+  if (!access.allowed || !tab) {
+    explainTabUnavailable(access, 'result');
+    return;
+  }
 
   let data;
   try {
@@ -431,6 +466,10 @@ $('btn-copy').addEventListener('click', async () => {
     $('btn-copy').textContent = '';
     $('btn-copy').appendChild(svgIcon('copy', 13));
   }, 1400);
+});
+
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg?.type === 'REFRESH_TAB_ACCESS') inspectTab();
 });
 
 chrome.tabs.onActivated?.addListener(() => inspectTab());

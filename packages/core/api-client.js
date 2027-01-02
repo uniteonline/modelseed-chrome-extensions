@@ -78,6 +78,31 @@ export async function fetchBalance({ baseUrl, apiKey, fetcher = fetch }) {
   if (!cleanBase || !apiKey) return null;
   const headers = { Authorization: `Bearer ${apiKey}` };
   try {
+    const host = new URL(cleanBase).hostname.toLowerCase();
+    const isModelseed = host === 'ruapi.modelseed.dev' || host === 'api.modelseed.dev';
+    if (isModelseed) {
+      const usageRes = await fetcher('https://console.modelseed.dev/api/usage/token/', { headers });
+      if (usageRes.ok) {
+        const payload = await usageRes.json();
+        const data = payload?.code === true ? payload.data : null;
+        const accountQuota = Number(data?.user_quota?.total_available);
+        const tokenQuota = Number(data?.total_available);
+        if (data && Number.isFinite(accountQuota) && accountQuota >= 0) {
+          const unlimited = Boolean(data.unlimited_quota);
+          const availableQuota = unlimited
+            ? accountQuota
+            : Number.isFinite(tokenQuota) && tokenQuota >= 0
+              ? Math.min(accountQuota, tokenQuota)
+              : accountQuota;
+          return {
+            remainingUsd: availableQuota / 500_000,
+            remainingCredits: Math.round(availableQuota / 500),
+            usedUsd: Math.max(0, Number(data.user_quota.total_used) || 0) / 500_000,
+          };
+        }
+      }
+    }
+
     const [subRes, usageRes] = await Promise.all([
       fetcher(`${cleanBase}/dashboard/billing/subscription`, { headers }),
       fetcher(`${cleanBase}/dashboard/billing/usage`, { headers }),
@@ -86,6 +111,8 @@ export async function fetchBalance({ baseUrl, apiKey, fetcher = fetch }) {
     const sub = await subRes.json();
     const usage = await usageRes.json();
     const hardLimit = Number(sub?.hard_limit_usd);
+    // Unlimited-token gateways expose this compatibility sentinel, not a wallet balance.
+    if (hardLimit >= 50_000_000) return null;
     const usedUsd = Number(usage?.total_usage || 0) / 100;
     if (!Number.isFinite(hardLimit)) return null;
     const remainingUsd = Math.max(0, hardLimit - usedUsd);
@@ -224,15 +251,24 @@ export async function completeJsonChat({
 
 function makeApiError(status, rawText) {
   let msg = `HTTP ${status}`;
+  let code;
   try {
     const parsed = JSON.parse(rawText);
     msg = parsed?.error?.message || parsed?.message || msg;
+    code = parsed?.error?.code ?? parsed?.code;
   } catch {
     if (rawText) msg = rawText.slice(0, 220);
   }
   const err = new Error(msg);
   err.status = status;
+  err.code = code;
   return err;
+}
+
+export function isBalanceError(err) {
+  if (err?.status === 402 || ['insufficient_user_quota', 'insufficient_quota'].includes(err?.code)) return true;
+  if (err?.status === 401 || err?.status === 403 && err.code) return false;
+  return /insufficient (?:funds|credits|balance|quota)|quota exceeded|недостаточно (?:кредитов|средств)/i.test(err?.message || '');
 }
 
 export function humanizeApiError(err) {
@@ -240,7 +276,7 @@ export function humanizeApiError(err) {
   const msg = String(err?.message || err || '');
   if (err?.name === 'AbortError') return 'Остановлено пользователем.';
   if (status === 401) return 'Неверный API-ключ. Проверьте ключ в Настройках или создайте новый в Modelseed.';
-  if (status === 402 || /insufficient|quota|balance/i.test(msg)) {
+  if (isBalanceError(err)) {
     return 'Недостаточно кредитов на балансе. Пополните баланс через СБП от 100 ₽ в кабинете Modelseed.';
   }
   if (status === 429) return 'Слишком много запросов (429). Подождите 3–5 секунд и повторите.';

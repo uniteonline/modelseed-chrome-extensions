@@ -1,4 +1,5 @@
 import { checkUrlPrivacy } from '../core/privacy-152fz.js';
+import { classifyPageAccess } from '../core/chat-flow.js';
 import { CURATED_MODELS, estimateCostRub, formatRubCost, streamChatCompletion } from '../core/api-client.js';
 import { ensureHostPermission, getActiveTab, loadSettings } from '../core/chrome-helpers.js';
 import { hydrateIcons, svgIcon } from '../core/icons.js';
@@ -90,7 +91,7 @@ const authCard = mountAuthCard({
   extSlug: EXT_SLUG,
   extLabel: 'Modelseed · ИИ-репетитор',
   headline: 'Пошаговый разбор тестов, задач и фото',
-  subtitle: 'Войдите через Google или Яндекс — аккаунт Modelseed и +200 бесплатных кредитов создадутся автоматически. Поддержка Vision-моделей.',
+  subtitle: 'Поддержка Vision-моделей.',
   getSettings: () => settings,
   onConnected: async (partial) => {
     settings = { ...settings, ...partial };
@@ -115,26 +116,27 @@ async function inspectTab() {
   const tab = await getActiveTab();
   const url = tab?.url || '';
   const privacy = checkUrlPrivacy(url, { mode: settings.privacyMode });
+  const access = classifyPageAccess(tab, privacy);
   const dot = $('context-dot');
-  if (privacy.blocked) {
-    const noPerm = !url;
-    dot.className = privacy.reason === 'privacy_152fz' ? 'context-dot danger' : 'context-dot warn';
-    $('tab-status').textContent = privacy.reason === 'privacy_152fz'
+  if (!access.allowed) {
+    const isPrivacyBlock = access.reason === 'privacy_152fz';
+    dot.className = isPrivacyBlock ? 'context-dot danger' : 'context-dot warn';
+    $('tab-status').textContent = isPrivacyBlock
       ? `152-ФЗ: ${privacy.host}`
-      : noPerm
+      : access.reason === 'permission_required'
         ? 'Нажмите Alt+S на нужной вкладке'
         : `Внутренняя страница (${privacy.host || 'browser'})`;
-    $('tab-badge').textContent = privacy.reason === 'privacy_152fz' ? '152-ФЗ' : 'По клику';
-    $('tab-badge').className = privacy.reason === 'privacy_152fz' ? 'badge danger' : 'badge warn';
-    return { tab, blocked: privacy.reason === 'privacy_152fz' };
+    $('tab-badge').textContent = isPrivacyBlock ? '152-ФЗ' : 'По клику';
+    $('tab-badge').className = isPrivacyBlock ? 'badge danger' : 'badge warn';
+    return { tab, access, privacy };
   }
   dot.className = 'context-dot ok';
   let parsed;
-  try { parsed = new URL(url); } catch { return { tab, blocked: false }; }
+  try { parsed = new URL(url); } catch { return { tab, access, privacy }; }
   $('tab-status').textContent = `${parsed.hostname}${parsed.pathname.slice(0, 26)}`;
   $('tab-badge').textContent = 'Готово';
   $('tab-badge').className = 'badge ok';
-  return { tab, blocked: false };
+  return { tab, access, privacy };
 }
 
 function getSystemPrompt() {
@@ -207,10 +209,23 @@ async function runSolve({ userContent, modelOverride = null }) {
   }
 }
 
+function explainTabUnavailable(access) {
+  $('result-wrap').classList.remove('hidden');
+  const msg = access.reason === 'privacy_152fz'
+    ? 'Эта страница защищена правилом 152-ФЗ — чтение вкладки и скриншоты отключены. Вы можете вставить текст вопроса вручную ниже.'
+    : access.reason === 'unsupported_page'
+      ? 'Откройте учебный сайт: внутренние страницы браузера нельзя читать расширением.'
+      : 'Нет доступа к текущей вкладке. Откройте страницу с задачей и нажмите Alt+S (или вставьте текст вопроса вручную ниже).';
+  renderMarkdownSafe($('result-box'), msg);
+}
+
 $('btn-solve-page').addEventListener('click', async () => {
   if (!isAuthConnected(settings)) { authCard.focus(); return; }
-  const { tab, blocked } = await inspectTab();
-  if (blocked || !tab) return;
+  const { tab, access } = await inspectTab();
+  if (!access.allowed || !tab) {
+    explainTabUnavailable(access);
+    return;
+  }
 
   let data;
   try {
@@ -246,8 +261,11 @@ $('btn-solve-page').addEventListener('click', async () => {
 
 $('btn-solve-shot').addEventListener('click', async () => {
   if (!isAuthConnected(settings)) { authCard.focus(); return; }
-  const { tab, blocked } = await inspectTab();
-  if (blocked) return;
+  const { tab, access } = await inspectTab();
+  if (!access.allowed || !tab) {
+    explainTabUnavailable(access);
+    return;
+  }
 
   let dataUrl;
   try {
@@ -300,6 +318,10 @@ $('btn-copy').addEventListener('click', async () => {
     $('btn-copy').textContent = '';
     $('btn-copy').appendChild(svgIcon('copy', 13));
   }, 1400);
+});
+
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg?.type === 'REFRESH_TAB_ACCESS') inspectTab();
 });
 
 chrome.tabs.onActivated?.addListener(() => inspectTab());

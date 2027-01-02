@@ -254,7 +254,10 @@ export function mountSettingsDrawer({
   backdrop.appendChild(drawer);
   container.appendChild(backdrop);
 
+  let currentSettings = { ...settings };
+
   const syncFromState = (s) => {
+    currentSettings = { ...s };
     selectedTheme = s.theme || 'dark';
     syncThemeUi();
     const hasKey = Boolean(String(s.apiKey || '').trim());
@@ -293,7 +296,13 @@ export function mountSettingsDrawer({
       accountEmail: '',
     };
     await saveSettings(cleared);
-    syncFromState({ ...settings, ...cleared });
+    try {
+      await chrome.runtime?.sendMessage?.({ type: 'OAUTH_CANCEL' });
+    } catch {}
+    try {
+      await chrome.storage?.session?.remove?.(['pendingExtensionOAuth', 'oauthError', 'oauthConnected']);
+    } catch {}
+    syncFromState({ ...currentSettings, ...cleared });
     onSave?.(cleared);
     backdrop.classList.add('hidden');
   });
@@ -329,17 +338,23 @@ export function mountSettingsDrawer({
       statusMsg.textContent = 'Разрешите доступ к выбранному API-домену.';
       return;
     }
+    const nextKey = keyInput.value.trim();
+    const keyOrProviderChanged =
+      nextKey !== String(currentSettings.apiKey || '').trim() ||
+      provSelect.value !== (currentSettings.provider || 'modelseed-ru');
     const next = {
       provider: provSelect.value,
       baseUrl,
-      apiKey: keyInput.value.trim(),
+      apiKey: nextKey,
       model: modelSelect.value,
       theme: selectedTheme,
+      ...(keyOrProviderChanged ? { accountName: '', accountEmail: '' } : {}),
       ...(privacySelect ? { privacyMode: privacySelect.value } : {}),
       ...(extraDomainsInput ? { extraBlockedDomains: extraDomainsInput.value.trim() } : {}),
       ...(agentAutoCheck ? { agentAutoSafe: agentAutoCheck.checked } : {}),
     };
     await saveSettings(next);
+    currentSettings = { ...currentSettings, ...next };
     statusMsg.textContent = 'Сохранено';
     onSave?.(next, fetchedExtraModels);
     setTimeout(() => backdrop.classList.add('hidden'), 220);

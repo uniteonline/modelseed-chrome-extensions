@@ -1,6 +1,7 @@
 import { checkUrlPrivacy } from '../core/privacy-152fz.js';
+import { classifyPageAccess } from '../core/chat-flow.js';
 import { estimateCostRub, formatRubCost, streamChatCompletion } from '../core/api-client.js';
-import { getActiveTab, loadSettings, saveSettings } from '../core/chrome-helpers.js';
+import { ensureHostPermission, getActiveTab, loadSettings, saveSettings } from '../core/chrome-helpers.js';
 import { hydrateIcons, svgIcon } from '../core/icons.js';
 import { renderMarkdownSafe } from '../core/markdown.js';
 import {
@@ -120,7 +121,7 @@ const authCard = mountAuthCard({
   extSlug: EXT_SLUG,
   extLabel: 'Modelseed · Отклик ИИ hh.ru',
   headline: 'Письма под вакансии hh.ru за 5 секунд',
-  subtitle: 'Войдите через Google или Яндекс — аккаунт Modelseed и +200 бесплатных кредитов создадутся автоматически (~0,10 ₽ за письмо).',
+  subtitle: '~0,10 ₽ за письмо.',
   getSettings: () => settings,
   onConnected: async (partial) => {
     settings = { ...settings, ...partial };
@@ -132,17 +133,43 @@ const authCard = mountAuthCard({
   onOpenSettings: () => drawer.open(settings),
 });
 
+async function execOnTab(tab, func, args = []) {
+  const call = () =>
+    chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func,
+      ...(args.length ? { args } : {}),
+    });
+  try {
+    return await call();
+  } catch (err) {
+    if (/Cannot access contents of|permission/i.test(String(err?.message || '')) && tab.url) {
+      const ok = await ensureHostPermission(tab.url);
+      if (ok) return await call();
+    }
+    throw err;
+  }
+}
+
 async function inspectCurrentTab() {
   const tab = await getActiveTab();
   const url = tab?.url || '';
   const privacy = checkUrlPrivacy(url, { mode: settings.privacyMode });
+  const access = classifyPageAccess(tab, privacy);
   const dot = $('context-dot');
-  if (privacy.blocked) {
-    dot.className = 'context-dot danger';
-    $('tab-status').textContent = `152-ФЗ: ${privacy.host || 'внутренняя страница'}`;
-    $('vacancy-badge').textContent = '152-ФЗ';
-    $('vacancy-badge').className = 'badge danger';
-    $('vacancy-summary').textContent = 'На защищённых и внутренних страницах чтение отключено (0 байт в ИИ).';
+  if (!access.allowed) {
+    const isPrivacyBlock = access.reason === 'privacy_152fz';
+    dot.className = isPrivacyBlock ? 'context-dot danger' : 'context-dot warn';
+    $('tab-status').textContent = isPrivacyBlock
+      ? `152-ФЗ: ${privacy.host}`
+      : access.reason === 'permission_required'
+        ? 'Откройте вакансию hh.ru и нажмите Alt+H'
+        : `Внутренняя страница (${privacy.host || 'browser'})`;
+    $('vacancy-badge').textContent = isPrivacyBlock ? '152-ФЗ' : 'По клику';
+    $('vacancy-badge').className = isPrivacyBlock ? 'badge danger' : 'badge warn';
+    $('vacancy-summary').textContent = isPrivacyBlock
+      ? 'На защищённых доменах 152-ФЗ чтение отключено (0 байт в ИИ).'
+      : 'Откройте вакансию hh.ru/vacancy/... и нажмите Alt+H, чтобы прочитать требования.';
     $('btn-generate').disabled = true;
     return null;
   }
@@ -219,10 +246,7 @@ $('btn-generate').addEventListener('click', async () => {
 
   let vacancy;
   try {
-    const [{ result }] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: injectedReadHhVacancy,
-    });
+    const [{ result }] = await execOnTab(tab, injectedReadHhVacancy);
     vacancy = result;
   } catch (err) {
     $('result-wrap').classList.remove('hidden');
@@ -333,17 +357,17 @@ $('btn-insert').addEventListener('click', async () => {
   const privacy = checkUrlPrivacy(tab.url, { mode: settings.privacyMode });
   if (privacy.blocked) return;
   try {
-    const [{ result }] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: injectedFillHhCoverLetter,
-      args: [txt],
-    });
+    const [{ result }] = await execOnTab(tab, injectedFillHhCoverLetter, [txt]);
     $('insert-note').textContent = result?.ok
       ? 'Черновик вставлен в поле отклика hh.ru. Проверьте текст и нажмите «Откликнуться».'
       : result?.reason || 'Поле отклика не найдено.';
   } catch (err) {
     $('insert-note').textContent = `Ошибка вставки: ${err.message}`;
   }
+});
+
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg?.type === 'REFRESH_TAB_ACCESS') inspectCurrentTab();
 });
 
 chrome.tabs.onActivated?.addListener(() => inspectCurrentTab());

@@ -1,4 +1,5 @@
 import { checkRiskyAction, checkUrlPrivacy } from '../core/privacy-152fz.js';
+import { classifyPageAccess, executeChatTurn } from '../core/chat-flow.js';
 import {
   completeJsonChat,
   estimateCostRub,
@@ -186,7 +187,6 @@ const authCard = mountAuthCard({
   extSlug: EXT_SLUG,
   extLabel: 'Modelseed AI Браузер',
   headline: 'Claude, GPT-6, DeepSeek и Gemini без VPN',
-  subtitle: 'Войдите через Google или Яндекс — аккаунт Modelseed и +200 бесплатных кредитов создадутся автоматически.',
   getSettings: () => settings,
   onConnected: async (partial) => {
     settings = { ...settings, ...partial };
@@ -194,6 +194,7 @@ const authCard = mountAuthCard({
     const who = settings.accountEmail || settings.accountName || 'Modelseed';
     const balTxt = bal ? ` · ${bal.remainingCredits.toLocaleString('ru-RU')} кред.` : '';
     showToast(`Подключён аккаунт ${who}${balTxt}`);
+    $('prompt-input').focus();
   },
   onOpenSettings: () => drawer.open(settings),
 });
@@ -276,23 +277,24 @@ function addAssistantFooter(box, fullText, usage) {
 }
 
 async function inspectActiveTabShield() {
-  const tab = await getActiveTab();
-  const url = tab?.url || '';
-  const verdict = checkUrlPrivacy(url, getPrivacyOptions());
+  let tab = null;
+  try { tab = await getActiveTab(); } catch {}
+  const verdict = checkUrlPrivacy(tab?.url || '', getPrivacyOptions());
+  const privacyBlocked = verdict.reason === 'privacy_152fz';
+  const pageUnavailable = !tab?.url || ['empty_url', 'browser_internal', 'unsupported_protocol'].includes(verdict.reason);
   const dot = $('context-dot');
   if (verdict.blocked) {
-    const noPerm = !url;
-    dot.className = verdict.reason === 'privacy_152fz' ? 'context-dot danger' : 'context-dot warn';
-    $('shield-status').textContent = verdict.reason === 'privacy_152fz'
-      ? `152-ФЗ: ${verdict.host} (0 байт в ИИ)`
-      : noPerm
-        ? 'Нажмите Alt+M на вкладке для доступа'
-        : `Внутренняя страница (${verdict.host || 'browser'})`;
-    $('shield-pill').textContent = verdict.reason === 'privacy_152fz' ? '152-ФЗ БЛОК' : noPerm ? 'По клику' : 'Локально';
-    $('shield-pill').className = verdict.reason === 'privacy_152fz' ? 'badge danger' : 'badge warn';
-    if (verdict.reason === 'privacy_152fz') {
+    dot.className = privacyBlocked ? 'context-dot danger' : 'context-dot warn';
+    $('shield-status').textContent = privacyBlocked
+      ? '152-ФЗ: ' + verdict.host + ' (доступ к странице заблокирован)'
+      : pageUnavailable
+        ? 'Откройте сайт и нажмите Alt+M, чтобы включить контекст страницы'
+        : 'Страница недоступна для чтения (' + (verdict.host || 'browser') + ')';
+    $('shield-pill').textContent = privacyBlocked ? '152-ФЗ БЛОК' : pageUnavailable ? 'Нет доступа' : 'Недоступна';
+    $('shield-pill').className = privacyBlocked ? 'badge danger' : 'badge warn';
+    if (privacyBlocked) {
       $('privacy-block-card').classList.remove('hidden');
-      $('privacy-block-detail').textContent = `Домен ${verdict.host} защищён правилом «${verdict.matchedRule}». Чтение вкладки и агент отключены автоматически; доступен только обычный чат без контекста.`;
+      $('privacy-block-detail').textContent = 'Домен ' + verdict.host + ' закрыт правилом «' + verdict.matchedRule + '». Чтение вкладки и агент отключены; обычный чат без контекста страницы доступен.';
     } else {
       $('privacy-block-card').classList.add('hidden');
     }
@@ -300,7 +302,7 @@ async function inspectActiveTabShield() {
   }
   dot.className = 'context-dot ok';
   $('privacy-block-card').classList.add('hidden');
-  $('shield-status').textContent = `${verdict.host} · доступ только по клику`;
+  $('shield-status').textContent = verdict.host + ' · доступ к странице по клику';
   $('shield-pill').textContent = '152-ФЗ';
   $('shield-pill').className = 'badge ok';
   return { tab, verdict };
@@ -351,63 +353,79 @@ async function execOnTab(tab, func, args = []) {
 async function runChatTurn(userPrompt, { overrideSelection = '' } = {}) {
   if (!isAuthConnected(settings)) {
     authCard.focus();
-    return;
+    return false;
   }
-  appendBubble('user', userPrompt);
-  const { box, body } = appendBubble('assistant', 'Думаю…');
+
   setBusy(true);
-
-  let pageContextBlock = '';
-  if ($('chk-attach-page').checked) {
-    const { tab, verdict } = await inspectActiveTabShield();
-    if (tab && !verdict.blocked) {
-      try {
-        const [{ result }] = await execOnTab(tab, injectedReadPageContext);
-        const sel = overrideSelection || result.selection;
-        pageContextBlock = [
-          `ТЕКУЩАЯ ВКЛАДКА: ${result.title} (${result.url})`,
-          sel ? `ВЫДЕЛЕННЫЙ ФРАГМЕНТ:\n${sel}` : '',
-          `ТЕКСТ СТРАНИЦЫ:\n${result.text}`,
-        ]
-          .filter(Boolean)
-          .join('\n\n');
-      } catch {}
-    }
-  }
-
-  const systemMsg = {
-    role: 'system',
-    content: [
-      'Ты — Modelseed AI, быстрый и точный браузерный ИИ-ассистент. Отвечай на языке пользователя (обычно русском), структурировано и по делу.',
-      pageContextBlock ? `\nНиже контекст открытой пользователем веб-страницы:\n\n${pageContextBlock}` : '',
-    ].join('\n'),
-  };
-
-  chatHistory.push({ role: 'user', content: userPrompt });
-  const recentHistory = chatHistory.slice(-10);
-
   abortCtrl = new AbortController();
-  let fullAnswer = '';
+  let turnUi = null;
+  let requestStarted = false;
   try {
-    const res = await streamChatCompletion({
-      baseUrl: settings.baseUrl,
-      apiKey: settings.apiKey,
-      model: settings.model,
-      messages: [systemMsg, ...recentHistory],
-      signal: abortCtrl.signal,
-      onDelta: (_d, full) => {
-        fullAnswer = full;
-        renderMarkdownSafe(body, full);
-        scrollFeed();
+    const turn = await executeChatTurn({
+      userPrompt,
+      history: chatHistory,
+      attachPage: $('chk-attach-page').checked,
+      overrideSelection,
+      systemPrompt: "You are Modelseed AI, a concise and accurate browser assistant. Answer in the user's language and keep the response useful.",
+      readPageContext: async ({ overrideSelection: selectionOverride }) => {
+        const active = await inspectActiveTabShield();
+        const access = classifyPageAccess(active.tab, active.verdict);
+        if (!access.allowed) return { ok: false, reason: access.reason };
+        try {
+          const [{ result }] = await execOnTab(active.tab, injectedReadPageContext);
+          const selection = selectionOverride || result?.selection || '';
+          const pageText = String(result?.text || '').trim();
+          if (!pageText && !selection) return { ok: false, reason: 'page_context_unavailable' };
+          const context = [
+            'Page: ' + (result?.title || '') + ' (' + (result?.url || active.tab.url) + ')',
+            selection ? 'Selected text:\n' + selection : '',
+            pageText ? 'Page text:\n' + pageText : '',
+          ].filter(Boolean).join('\n\n');
+          return { ok: true, context };
+        } catch {
+          return { ok: false, reason: 'permission_required' };
+        }
       },
+      onReady: () => {
+        requestStarted = true;
+        chatHistory.push({ role: 'user', content: userPrompt });
+        appendBubble('user', userPrompt);
+        turnUi = appendBubble('assistant', 'Думаю…');
+      },
+      request: ({ messages }) => streamChatCompletion({
+        baseUrl: settings.baseUrl,
+        apiKey: settings.apiKey,
+        model: settings.model,
+        messages,
+        signal: abortCtrl.signal,
+        onDelta: (_delta, full) => {
+          renderMarkdownSafe(turnUi.body, full);
+          scrollFeed();
+        },
+      }),
     });
-    fullAnswer = res.text || fullAnswer;
-    renderMarkdownSafe(body, fullAnswer);
+
+    if (!turn.sent) {
+      const err = appendBubble('assistant', '');
+      const message = turn.reason === 'privacy_152fz'
+        ? 'Эта страница заблокирована правилом 152-ФЗ. Обычный чат без контекста страницы остаётся доступен.'
+        : turn.reason === 'unsupported_page'
+          ? 'Откройте обычный сайт: браузерные внутренние страницы нельзя читать расширением.'
+          : 'Не удалось прочитать вкладку. Откройте нужный сайт и нажмите Alt+M, затем повторите запрос. Для обычного чата снимите флажок «Вкладка».';
+      err.body.textContent = message;
+      return false;
+    }
+
+    const fullAnswer = turn.response.text || '';
+    renderMarkdownSafe(turnUi.body, fullAnswer);
     chatHistory.push({ role: 'assistant', content: fullAnswer });
-    addAssistantFooter(box, fullAnswer, res.usage);
+    addAssistantFooter(turnUi.box, fullAnswer, turn.response.usage);
     balanceCtrl.refresh();
+    return true;
   } catch (err) {
-    renderErrorBox(body, err, EXT_SLUG);
+    if (!turnUi) turnUi = appendBubble('assistant', '');
+    renderErrorBox(turnUi.body, err, EXT_SLUG);
+    return requestStarted;
   } finally {
     abortCtrl = null;
     setBusy(false);
@@ -430,12 +448,18 @@ function parseAgentJson(rawText) {
 async function runPageAgent(goal) {
   if (!isAuthConnected(settings)) {
     authCard.focus();
-    return;
+    return false;
   }
   const { tab, verdict } = await inspectActiveTabShield();
-  if (!tab || verdict.blocked) {
-    appendBubble('assistant', `Агент остановлен: вкладка защищена правилом 152-ФЗ (${verdict.host || 'внутренняя страница'}).`);
-    return;
+  const access = classifyPageAccess(tab, verdict);
+  if (!access.allowed) {
+    const message = access.reason === 'privacy_152fz'
+      ? 'Агент остановлен: вкладка заблокирована правилом 152-ФЗ.'
+      : access.reason === 'unsupported_page'
+        ? 'Агенту нужна обычная веб-страница. Внутренние страницы браузера недоступны.'
+        : 'Агент не видит активную вкладку. Откройте обычный сайт и нажмите Alt+M, затем повторите запрос.';
+    appendBubble('assistant', message);
+    return false;
   }
 
   appendBubble('user', goal);
@@ -451,10 +475,14 @@ async function runPageAgent(goal) {
       if (abortCtrl.signal.aborted) break;
 
       const liveTab = await chrome.tabs.get(tab.id);
-      const livePrivacy = checkUrlPrivacy(liveTab.url, getPrivacyOptions());
-      if (livePrivacy.blocked) {
-        appendBubble('assistant', `152-ФЗ Щит: переход на защищённый домен **${livePrivacy.host}** (${livePrivacy.matchedRule}). Агент остановлен, 0 байт отправлено в ИИ.`);
-        return;
+      const livePrivacy = checkUrlPrivacy(liveTab?.url || '', getPrivacyOptions());
+      const liveAccess = classifyPageAccess(liveTab, livePrivacy);
+      if (!liveAccess.allowed) {
+        const message = liveAccess.reason === 'privacy_152fz'
+          ? '152-ФЗ: переход на защищённый домен ' + livePrivacy.host + ' (' + livePrivacy.matchedRule + '). Агент остановлен.'
+          : 'Агент потерял доступ к вкладке. Откройте нужный сайт и нажмите Alt+M, затем повторите запрос.';
+        appendBubble('assistant', message);
+        return true;
       }
 
       const [{ result: snap }] = await execOnTab(tab, injectedSnapshotForAgent);
@@ -502,7 +530,7 @@ async function runPageAgent(goal) {
         stepUi.box.remove();
         const finalUi = appendBubble('assistant', res.text || 'Агент не смог разобрать ответ модели.');
         addAssistantFooter(finalUi.box, res.text, { prompt_tokens: totalPromptTok, completion_tokens: totalCompletionTok });
-        return;
+        return true;
       }
 
       if (decision.action === 'done') {
@@ -513,7 +541,7 @@ async function runPageAgent(goal) {
           completion_tokens: totalCompletionTok,
         });
         balanceCtrl.refresh();
-        return;
+        return true;
       }
 
       const targetEl = snap.elements.find((e) => e.ref === Number(decision.ref));
@@ -533,7 +561,7 @@ async function runPageAgent(goal) {
         );
         if (!allowed) {
           appendBubble('assistant', 'Действие отменено пользователем.');
-          return;
+          return true;
         }
       }
 
@@ -547,9 +575,11 @@ async function runPageAgent(goal) {
     }
 
     appendBubble('assistant', 'Достигнут лимит 6 шагов за запуск. Уточните задачу, чтобы продолжить.');
+    return true;
   } catch (err) {
     const errBubble = appendBubble('assistant', '');
     renderErrorBox(errBubble.body, err, EXT_SLUG);
+    return true;
   } finally {
     abortCtrl = null;
     setBusy(false);
@@ -560,9 +590,13 @@ async function runPageAgent(goal) {
 async function submitCurrentInput() {
   const prompt = $('prompt-input').value.trim();
   if (!prompt || abortCtrl) return;
-  $('prompt-input').value = '';
-  if (mode === 'agent') await runPageAgent(prompt);
-  else await runChatTurn(prompt);
+  if (mode === 'agent') {
+    const started = await runPageAgent(prompt);
+    if (started) $('prompt-input').value = '';
+  } else {
+    const sent = await runChatTurn(prompt);
+    if (sent) $('prompt-input').value = '';
+  }
 }
 
 $('btn-send').addEventListener('click', submitCurrentInput);
@@ -584,6 +618,12 @@ $('prompt-input').addEventListener('keydown', (e) => {
 $('quick-chips').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-quick]');
   if (!btn || abortCtrl) return;
+  if (btn.dataset.quick === 'try') {
+    setMode('chat');
+    $('chk-attach-page').checked = false;
+    runChatTurn('Помоги составить простой план на сегодня из трёх важных дел.');
+    return;
+  }
   const map = {
     summarize: 'Сделай чёткое структурированное резюме этой страницы: главная суть в 1 абзаце + 5–7 ключевых тезисов.',
     translate: 'Переведи выделенный фрагмент (или основное содержание страницы): с английского на естественный русский, либо с русского на английский.',
@@ -613,7 +653,10 @@ async function handleContextAction(payload) {
   if (!payload || Date.now() - payload.createdAt > 15000) return;
   await chrome.storage.session.remove('pendingContextAction');
   setMode('chat');
-  $('chk-attach-page').checked = true;
+  const hasSelection = Boolean(String(payload.selectionText || '').trim());
+  // If Chrome already captured the user's selected text, send it directly without
+  // requiring activeTab script injection (which fails on restricted or switched tabs).
+  $('chk-attach-page').checked = !hasSelection;
   const prompts = {
     'ms-explain': 'Объясни простыми словами выделенный фрагмент:',
     'ms-translate': 'Переведи выделенный фрагмент (RU ↔ EN) максимально естественно:',
@@ -621,11 +664,12 @@ async function handleContextAction(payload) {
     'ms-summarize': 'Сделай краткое структурированное резюме текущей страницы (суть + ключевые пункты).',
   };
   const base = prompts[payload.action] || 'Разбери выделенный фрагмент:';
-  const full = payload.selectionText ? `${base}\n\n«${payload.selectionText}»` : base;
+  const full = hasSelection ? `${base}\n\n«${payload.selectionText}»` : base;
   await runChatTurn(full, { overrideSelection: payload.selectionText });
 }
 
 chrome.runtime.onMessage.addListener((msg) => {
+  if (msg?.type === 'REFRESH_TAB_ACCESS') inspectActiveTabShield();
   if (msg?.type === 'CONTEXT_ACTION') handleContextAction(msg.payload);
 });
 

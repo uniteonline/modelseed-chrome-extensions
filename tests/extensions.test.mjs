@@ -21,9 +21,11 @@ import {
 import {
   buildExtensionLoginUrl,
   buildWalletUrl,
-  pollExtensionOAuth,
+  createPendingExtensionOAuth,
+  requestDeviceStatus,
   startExtensionOAuth,
 } from '../packages/core/auth-flow.js';
+import { classifyPageAccess, executeChatTurn } from '../packages/core/chat-flow.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const EXT_SLUGS = [
@@ -155,6 +157,105 @@ test('SSE parser, cost estimator, balance loader & streaming fallback work clean
   assert.equal(res.text, 'Ок работает');
   assert.equal(res.usage.completion_tokens, 5);
   assert.match(humanizeApiError(Object.assign(new Error('quota'), { status: 402 })), /СБП/);
+  assert.equal(humanizeApiError({status:403,code:'permission_denied',message:'Insufficient permissions'}),'Insufficient permissions');
+  assert.match(humanizeApiError({status:403,code:'insufficient_user_quota',message:'余额不足'}),/Недостаточно кредитов/);
+});
+
+test('Modelseed balance uses available account quota for unlimited extension keys and rejects the gateway sentinel', async () => {
+  const urls = [];
+  const balance = await fetchBalance({
+    baseUrl: 'https://ruapi.modelseed.dev/v1',
+    apiKey: 'sk-extension',
+    fetcher: async (url) => {
+      urls.push(url);
+      return {
+        ok: true,
+        json: async () => ({
+          code: true,
+          data: {
+            total_available: 0,
+            total_used: 0,
+            unlimited_quota: true,
+            user_quota: { total_available: 125_000, total_used: 25_000 },
+          },
+        }),
+      };
+    },
+  });
+  assert.deepEqual(urls, ['https://console.modelseed.dev/api/usage/token/']);
+  assert.equal(balance.remainingCredits, 250);
+  assert.equal(balance.remainingUsd, 0.25);
+  assert.equal(balance.usedUsd, 0.05);
+
+  const sentinel = await fetchBalance({
+    baseUrl: 'https://custom.example/v1',
+    apiKey: 'sk-extension',
+    fetcher: async (url) => ({
+      ok: true,
+      json: async () => url.includes('subscription')
+        ? { hard_limit_usd: 100_000_000 }
+        : { total_usage: 0 },
+    }),
+  });
+  assert.equal(sentinel, null, 'the unlimited hard-limit sentinel must never render as a balance');
+});
+
+test('browser assistant onboarding can send a first chat without page access and only summarizes readable pages', async () => {
+  const html = readFileSync(join(ROOT, 'extensions', 'modelseed-ai-browser', 'sidepanel', 'index.html'), 'utf8');
+  const uiCss = readFileSync(join(ROOT, 'packages', 'core', 'ui-base.css'), 'utf8');
+  assert.match(html, /data-quick="try"/);
+  assert.match(html, /id="chk-attach-page" type="checkbox"\s*\/>/);
+  assert.doesNotMatch(html, /id="chk-attach-page" type="checkbox" checked/);
+  assert.match(html, /body class="browser-assistant"/);
+  assert.match(uiCss, /body\.browser-assistant #btn-topup\s*\{\s*display:\s*none;/);
+
+  const requests = [];
+  const firstChat = await executeChatTurn({
+    userPrompt: 'Help me plan today',
+    attachPage: false,
+    systemPrompt: 'You are a helpful assistant.',
+    readPageContext: async () => { throw new Error('must not inspect a page for plain chat'); },
+    request: async ({ messages }) => {
+      requests.push(messages);
+      return { text: 'Here is a plan.', usage: null };
+    },
+  });
+  assert.equal(firstChat.sent, true);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].at(-1).content, 'Help me plan today');
+  assert.doesNotMatch(requests[0][0].content, /Web page context supplied/);
+
+  const noTab = classifyPageAccess(null, checkUrlPrivacy(''));
+  assert.deepEqual(noTab, { allowed: false, reason: 'permission_required' });
+  const publicPage = { id: 17, url: 'https://example.com/' };
+  const publicVerdict = checkUrlPrivacy(publicPage.url);
+  assert.equal(classifyPageAccess(publicPage, publicVerdict).allowed, true);
+  assert.equal(classifyPageAccess(publicPage, { blocked: true, reason: 'privacy_152fz' }).reason, 'privacy_152fz');
+
+  const noContextTurn = await executeChatTurn({
+    userPrompt: 'Summarize this page',
+    attachPage: true,
+    systemPrompt: 'You are a helpful assistant.',
+    readPageContext: async () => ({ ok: false, reason: noTab.reason }),
+    request: async ({ messages }) => { requests.push(messages); return { text: 'unexpected' }; },
+  });
+  assert.equal(noContextTurn.sent, false);
+  assert.equal(noContextTurn.reason, 'permission_required');
+  assert.equal(requests.length, 1, 'page-specific requests must not silently send without page text');
+
+  const pageSummary = await executeChatTurn({
+    userPrompt: 'Summarize this page',
+    attachPage: true,
+    systemPrompt: 'You are a helpful assistant.',
+    readPageContext: async () => ({ ok: true, context: 'Example page title. Distinctive article body.' }),
+    request: async ({ messages }) => {
+      requests.push(messages);
+      return { text: 'A short summary.' };
+    },
+  });
+  assert.equal(pageSummary.sent, true);
+  assert.match(requests[1][0].content, /Distinctive article body/);
+  assert.equal(requests.length, 2);
 });
 
 test('all 6 extensions satisfy Chrome Web Store MV3, minimal permissions, Obsidian UI & zero-innerHTML security', () => {
@@ -166,6 +267,7 @@ test('all 6 extensions satisfy Chrome Web Store MV3, minimal permissions, Obsidi
     assert.ok(!manifest.host_permissions.includes('<all_urls>'), `${slug} must not request <all_urls>`);
     assert.ok(manifest.host_permissions.includes('https://console.modelseed.dev/*'), `${slug} must allow console.modelseed.dev for OAuth`);
     assert.ok(manifest.host_permissions.includes('https://ruapi.modelseed.dev/*'), `${slug} must allow ruapi.modelseed.dev`);
+    assert.ok(manifest.permissions.includes('alarms'), slug);
     assert.ok(manifest.permissions.includes('activeTab'), `${slug} must use activeTab`);
     assert.ok(manifest.permissions.includes('sidePanel'), `${slug} must use sidePanel`);
     assert.equal(manifest.content_security_policy.extension_pages, "script-src 'self'; object-src 'self';");
@@ -208,16 +310,18 @@ test('all 6 extensions satisfy Chrome Web Store MV3, minimal permissions, Obsidi
   }
 });
 
-test('1-click Google/Yandex OAuth device flow starts, builds Modelseed login URL, polls, and acknowledges cleanly', async () => {
+test('1-click Google/Yandex OAuth device flow persists before opening and separates delivery from acknowledgement', async () => {
   const walletUrl = buildWalletUrl('hh-letter-ai', 'topbar');
   assert.match(walletUrl, /^https:\/\/console\.modelseed\.dev\/wallet\?.*utm_campaign=hh-letter-ai/);
 
   const opened = [];
+  let persistedBeforeOpen = false;
   const started = await startExtensionOAuth({
     provider: 'yandex',
     extSlug: 'wb-ozon-reviews-ai',
     extLabel: 'Modelseed · WB & Ozon ИИ',
-    openTab: async (url) => { opened.push(url); },
+    onStarted: async (details) => { persistedBeforeOpen = details.deviceCode === 'd'.repeat(43); },
+    openTab: async (url) => { assert.equal(persistedBeforeOpen, true); opened.push(url); },
     fetcher: async (url, init) => {
       assert.equal(url, 'https://console.modelseed.dev/api/installer/device/start');
       const body = JSON.parse(init.body);
@@ -239,36 +343,29 @@ test('1-click Google/Yandex OAuth device flow starts, builds Modelseed login URL
   assert.match(opened[0], /platform=chrome-extension/);
   assert.match(opened[0], /ext=wb-ozon-reviews-ai/);
 
-  let polls = 0;
-  let acked = false;
-  const completed = await pollExtensionOAuth({
-    deviceCode: started.deviceCode,
-    sleep: async () => {},
-    fetcher: async (url) => {
-      if (url.endsWith('/ack')) {
-        acked = true;
-        return { ok: true, status: 200, json: async () => ({ success: true }) };
-      }
-      polls++;
-      if (polls === 1) return { ok: true, status: 202, json: async () => ({ success: true, data: { state: 'pending' } }) };
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({
-          success: true,
-          data: {
-            state: 'approved',
-            device_id: 'dev1',
-            api_key: 'sk-ext-test-1234567890',
-            account: { id: 7, display_name: 'Ivan', email: 'ivan@yandex.ru' },
-          },
-        }),
-      };
-    },
-  });
-  assert.equal(polls, 2);
-  assert.equal(completed.apiKey, 'sk-ext-test-1234567890');
-  assert.equal(completed.account.email, 'ivan@yandex.ru');
-  assert.equal(acked, true);
+  const pending = createPendingExtensionOAuth(started, 'yandex', 'wb-ozon-reviews-ai', 500);
+  assert.equal(pending.expiresAt, 600500);
+  const calls = [];
+  const fetcher = async (url, init) => {
+    assert.equal(JSON.parse(init.body).device_code, started.deviceCode);
+    calls.push(new URL(url).pathname.split('/').pop());
+    return Response.json({ success:true, data:{ api_key:'test-only', account:{display_name:'Ivan'} } });
+  };
+  const delivered = await requestDeviceStatus(pending, fetcher);
+  assert.equal(delivered.apiKey, 'test-only');
+  assert.equal(delivered.account.display_name, 'Ivan');
+  assert.deepEqual(calls, ['poll']);
+  assert.ok((await requestDeviceStatus({...pending,saved:true},fetcher)).acknowledged);
+  assert.deepEqual(calls, ['poll','ack']);
   assert.match(buildExtensionLoginUrl({ provider: 'google', state: 's'.repeat(43), userCode: 'ABCDE-FGHIJ', extSlug: 'ru-leads-csv' }), /provider=google/);
+});
+
+test('OAuth pending, network errors and throttling retry, but denied, claimed or expired codes stop', async () => {
+  const pending = {deviceCode:'test-device'};
+  const status = code => requestDeviceStatus(pending, async()=>new Response(null,{status:code}));
+  assert.equal((await status(202)).retry, true);
+  assert.equal((await status(503)).retry, true);
+  assert.equal((await requestDeviceStatus(pending, async()=>{throw Error('offline');})).retry, true);
+  assert.equal((await status(429)).slowDown, true);
+  for (const code of [403,409,410]) assert.ok((await status(code)).error);
 });

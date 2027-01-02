@@ -6,7 +6,7 @@
   <title>Modelseed AI — Ассистент и агент в браузере</title>
   <link rel="stylesheet" href="../core/ui-base.css" />
 </head>
-<body>
+<body class="browser-assistant">
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
@@ -67,6 +67,7 @@
           <div class="meta-note">В «Чате» быстро резюмирует, переводит и разбирает страницу. В режиме «Агент» сам кликает, листает и находит ответ с подтверждением опасных шагов.</div>
         </div>
         <div id="quick-chips" class="row wrap">
+          <button class="chip" data-quick="try" type="button"><i data-icon="sparkles" data-size="12"></i><span>Попробовать AI: составить план</span></button>
           <button class="chip" data-quick="summarize" type="button"><i data-icon="sparkles" data-size="12"></i><span>Резюме страницы</span></button>
           <button class="chip" data-quick="translate" type="button"><i data-icon="globe" data-size="12"></i><span>Перевод RU ↔ EN</span></button>
           <button class="chip" data-quick="facts" type="button"><i data-icon="table" data-size="12"></i><span>Цены и факты</span></button>
@@ -104,7 +105,7 @@
         <div class="composer-bar">
           <div id="model-picker"></div>
           <label id="attach-wrap" class="check-row" style="font-size:11px;white-space:nowrap;">
-            <input id="chk-attach-page" type="checkbox" checked />
+            <input id="chk-attach-page" type="checkbox" />
             <span>Вкладка</span>
           </label>
           <button id="btn-send" class="send-circle" type="button" title="Отправить (Enter)">

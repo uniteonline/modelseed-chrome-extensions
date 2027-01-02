@@ -32,13 +32,15 @@
     "activeTab",
     "sidePanel",
     "scripting",
+    "alarms",
     "storage"
   ],
   "host_permissions": [
     "https://console.modelseed.dev/*",
     "https://ruapi.modelseed.dev/*",
     "https://api.modelseed.dev/*",
-    "https://www.avito.ru/*",
+    "https://avito.ru/*",
+    "https://*.avito.ru/*",
     "https://2gis.ru/*",
     "https://yandex.ru/maps/*"
   ],

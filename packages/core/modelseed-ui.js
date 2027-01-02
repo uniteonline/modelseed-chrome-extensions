@@ -6,8 +6,8 @@
  * 4) Editorial 1-Click Google (Gmail) & Yandex ID OAuth Hero Card
  * 5) Zero-balance / 402 Error Box with 1-click Modelseed Wallet CTA
  */
-import { CURATED_MODELS, fetchBalance, humanizeApiError, PROVIDER_PRESETS } from './api-client.js';
-import { buildWalletUrl, pollExtensionOAuth, startExtensionOAuth } from './auth-flow.js';
+import { CURATED_MODELS, fetchBalance, humanizeApiError, isBalanceError } from './api-client.js';
+import { buildWalletUrl, PENDING_EXTENSION_OAUTH_KEY as PENDING } from './auth-flow.js';
 import { saveSettings } from './chrome-helpers.js';
 import { svgIcon } from './icons.js';
 
@@ -246,7 +246,9 @@ export function createBalanceController({ balanceEl, topupEl, extSlug, getSettin
       balanceEl.title = `Баланс Modelseed: ${bal.remainingCredits.toLocaleString('ru-RU')} кред. ($${bal.remainingUsd.toFixed(2)}) · Пополнить`;
       return bal;
     }
-    return lastBalance;
+    lastBalance = null;
+    balanceEl.classList.add('hidden');
+    return null;
   }
 
   return { refresh, getLastBalance: () => lastBalance };
@@ -265,7 +267,7 @@ export function mountAuthCard({
   onConnected,
   onOpenSettings,
 }) {
-  let pollAbort = null;
+  let refreshing = Promise.resolve();
   let lastLoginUrl = '';
 
   container.textContent = '';
@@ -284,7 +286,7 @@ export function mountAuthCard({
 
   const giftBadge = document.createElement('span');
   giftBadge.className = 'badge lime';
-  giftBadge.textContent = '+200 кредитов';
+  giftBadge.textContent = 'Бонус до 300 кредитов';
   head.append(brandRow, giftBadge);
 
   const titleEl = document.createElement('div');
@@ -293,9 +295,10 @@ export function mountAuthCard({
 
   const descEl = document.createElement('div');
   descEl.className = 'auth-desc';
-  descEl.textContent =
-    subtitle ||
-    'Аккаунт Modelseed и API-ключ создадутся автоматически · без VPN · пополнение СБП от 100 ₽.';
+  descEl.textContent = [
+    'При первой регистрации через Google или Яндекс можно получить 200–300 кредитов. Один бонус на сеть.',
+    subtitle,
+  ].filter(Boolean).join(' ');
 
   const btns = document.createElement('div');
   btns.className = 'auth-buttons';
@@ -355,6 +358,8 @@ export function mountAuthCard({
     googleBtn.disabled = loading;
     yandexBtn.disabled = loading;
     emailBtn.disabled = loading;
+    manualBtn.disabled = loading;
+    reopenBtn.classList.toggle('hidden', !codeText);
     waitBox.classList.toggle('hidden', !loading);
     if (loading) {
       waitMsg.textContent = '';
@@ -376,64 +381,63 @@ export function mountAuthCard({
     errNote.classList.toggle('hidden', !msg);
   }
 
-  async function launchProvider(provider) {
-    pollAbort?.abort();
-    pollAbort = new AbortController();
-    showError('');
-    setLoadingState(true, '');
-    try {
-      const started = await startExtensionOAuth({ provider, extSlug, extLabel });
-      lastLoginUrl = started.loginUrl;
-      setLoadingState(true, started.userCode);
-
-      const done = await pollExtensionOAuth({
-        deviceCode: started.deviceCode,
-        intervalSec: started.intervalSec,
-        signal: pollAbort.signal,
-      });
-
-      const nextPartial = {
-        provider: 'modelseed-ru',
-        baseUrl: PROVIDER_PRESETS['modelseed-ru'].baseUrl,
-        apiKey: done.apiKey,
-        accountName: done.account?.display_name || done.account?.username || '',
-        accountEmail: done.account?.email || '',
-      };
-      await saveSettings(nextPartial);
-      setLoadingState(false);
-      container.classList.add('hidden');
-      onConnected?.(nextPartial);
-    } catch (err) {
-      setLoadingState(false);
-      if (err?.name !== 'AbortError') {
-        showError(err?.message || 'Не удалось завершить вход');
+  // The worker is the only poller. Read the state on mount as well as on change:
+  // approval can finish while the panel is closed, or during its initial load.
+  async function refreshOAuth() {
+    const session = chrome.storage.session;
+    const { [PENDING]: pending, oauthError, oauthConnected } =
+      await session.get([PENDING, 'oauthError', 'oauthConnected']);
+    lastLoginUrl = pending?.loginUrl || '';
+    setLoadingState(Boolean(pending && !pending.saved), pending?.userCode);
+    showError(oauthError || '');
+    if (oauthConnected) {
+      // Do not replace this extension's model or UI preferences with shared defaults.
+      const latest = await chrome.storage.local.get(['apiKey','provider','baseUrl','accountName','accountEmail']);
+      await session.remove('oauthConnected');
+      if (latest.apiKey && latest.provider === 'modelseed-ru') {
+        container.classList.add('hidden');
+        await onConnected?.(latest);
       }
-    } finally {
-      pollAbort = null;
     }
   }
 
-  googleBtn.addEventListener('click', () => launchProvider('google'));
-  yandexBtn.addEventListener('click', () => launchProvider('yandex'));
-  emailBtn.addEventListener('click', () => launchProvider('account'));
+  function refresh() {
+    refreshing = refreshing.then(refreshOAuth).catch(err => showError(err.message));
+  }
+
+  async function send(type, provider) {
+    if (type === 'OAUTH_START') {
+      showError('');
+      setLoadingState(true);
+    }
+    try {
+      const reply = await chrome.runtime.sendMessage({ type, provider, extSlug, extLabel });
+      if (!reply?.ok) throw Error('Не удалось связаться с расширением. Повторите вход.');
+      refresh();
+    } catch (err) {
+      setLoadingState(false);
+      showError(err.message);
+    }
+  }
+
+  googleBtn.addEventListener('click', () => send('OAUTH_START', 'google'));
+  yandexBtn.addEventListener('click', () => send('OAUTH_START', 'yandex'));
+  emailBtn.addEventListener('click', () => send('OAUTH_START', 'account'));
   manualBtn.addEventListener('click', () => onOpenSettings?.());
-  cancelBtn.addEventListener('click', () => {
-    pollAbort?.abort();
-    pollAbort = null;
-    setLoadingState(false);
+  cancelBtn.addEventListener('click', () => send('OAUTH_CANCEL'));
+  chrome.storage.session.onChanged.addListener(changes => {
+    if (changes.oauthConnected?.newValue || changes.oauthError ||
+        (changes[PENDING] && changes[PENDING].oldValue?.deviceCode !== changes[PENDING].newValue?.deviceCode)) {
+      refresh();
+    }
   });
 
   function sync() {
-    const connected = isAuthConnected(getSettings());
-    container.classList.toggle('hidden', connected);
-    if (connected && pollAbort) {
-      pollAbort.abort();
-      pollAbort = null;
-      setLoadingState(false);
-    }
+    container.classList.toggle('hidden', isAuthConnected(getSettings()));
   }
 
   sync();
+  refresh();
   return {
     sync,
     focus() {
@@ -449,8 +453,7 @@ export function mountAuthCard({
  */
 export function renderErrorBox(targetEl, err, extSlug) {
   const msg = humanizeApiError(err);
-  const raw = String(err?.message || err || '');
-  const isBalanceErr = err?.status === 402 || /insufficient|quota|balance|кредит/i.test(raw + ' ' + msg);
+  const isBalanceErr = isBalanceError(err);
   targetEl.textContent = '';
 
   const p = document.createElement('p');

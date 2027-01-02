@@ -32,13 +32,15 @@
     "activeTab",
     "sidePanel",
     "scripting",
+    "alarms",
     "storage"
   ],
   "host_permissions": [
     "https://console.modelseed.dev/*",
     "https://ruapi.modelseed.dev/*",
     "https://api.modelseed.dev/*",
-    "https://www.wildberries.ru/*",
+    "https://wildberries.ru/*",
+    "https://*.wildberries.ru/*",
     "https://www.ozon.ru/*",
     "https://ozon.ru/*"
   ],
