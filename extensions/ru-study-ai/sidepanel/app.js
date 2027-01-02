@@ -112,11 +112,15 @@ $('subject-chips').addEventListener('click', (e) => {
   }
 });
 
+let inspectSeq = 0;
+
 async function inspectTab() {
+  const seq = ++inspectSeq;
   const tab = await getActiveTab();
   const url = tab?.url || '';
   const privacy = checkUrlPrivacy(url, { mode: settings.privacyMode });
   const access = classifyPageAccess(tab, privacy);
+  if (seq !== inspectSeq) return { tab, access, privacy };
   const dot = $('context-dot');
   if (!access.allowed) {
     const isPrivacyBlock = access.reason === 'privacy_152fz';
@@ -325,7 +329,7 @@ chrome.runtime.onMessage.addListener((msg) => {
 });
 
 chrome.tabs.onActivated?.addListener(() => inspectTab());
-chrome.tabs.onUpdated?.addListener((_id, info) => { if (info.status === 'complete') inspectTab(); });
+chrome.tabs.onUpdated?.addListener((_id, info) => { if (info.status === 'complete' || info.url) inspectTab(); });
 
 inspectTab();
 balanceCtrl.refresh();

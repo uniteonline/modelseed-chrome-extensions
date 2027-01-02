@@ -276,10 +276,14 @@ function addAssistantFooter(box, fullText, usage) {
   scrollFeed();
 }
 
+let inspectSeq = 0;
+
 async function inspectActiveTabShield() {
+  const seq = ++inspectSeq;
   let tab = null;
   try { tab = await getActiveTab(); } catch {}
   const verdict = checkUrlPrivacy(tab?.url || '', getPrivacyOptions());
+  if (seq !== inspectSeq) return { tab, verdict };
   const privacyBlocked = verdict.reason === 'privacy_152fz';
   const pageUnavailable = !tab?.url || ['empty_url', 'browser_internal', 'unsupported_protocol'].includes(verdict.reason);
   const dot = $('context-dot');
@@ -676,7 +680,7 @@ chrome.runtime.onMessage.addListener((msg) => {
 $('btn-settings').addEventListener('click', () => drawer.open(settings));
 
 chrome.tabs.onActivated?.addListener(() => inspectActiveTabShield());
-chrome.tabs.onUpdated?.addListener((_id, info) => { if (info.status === 'complete') inspectActiveTabShield(); });
+chrome.tabs.onUpdated?.addListener((_id, info) => { if (info.status === 'complete' || info.url) inspectActiveTabShield(); });
 
 await inspectActiveTabShield();
 balanceCtrl.refresh();

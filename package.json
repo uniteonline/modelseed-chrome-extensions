@@ -9,6 +9,7 @@
     "store-assets": "node scripts/generate-store-assets.mjs",
     "test": "node --test tests/extensions.test.mjs tests/pre-release-contracts.test.mjs",
     "test:e2e": "node --test --test-concurrency=1 tests/pre-release-e2e.test.mjs",
+    "test:official": "node tests/browser/store-zips-native.mjs",
     "test:release": "node --test --test-concurrency=1 tests/extensions.test.mjs tests/pre-release-contracts.test.mjs tests/pre-release-e2e.test.mjs",
     "build": "node scripts/build-all.mjs"
   },

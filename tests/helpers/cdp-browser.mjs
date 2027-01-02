@@ -217,110 +217,124 @@ export async function launchExtensionBrowser({ extensionDir, extraArgs = [] }) {
   );
   proc.unref();
 
-  let wsUrl = null;
-  for (let i = 0; i < 60; i++) {
-    try {
-      const r = await fetch(`http://127.0.0.1:${port}/json/version`);
-      if (r.ok) {
-        const info = await r.json();
-        wsUrl = info.webSocketDebuggerUrl;
-        break;
+  let conn = null;
+  const cleanupOnError = () => {
+    try { conn?.close(); } catch {}
+    if (proc.pid) {
+      if (process.platform === 'win32') {
+        try { execFileSync('taskkill', ['/F', '/T', '/PID', String(proc.pid)], { stdio: 'ignore' }); } catch {}
+      } else {
+        try { proc.kill('SIGKILL'); } catch {}
       }
-    } catch {}
-    await delay(100);
-  }
-  if (!wsUrl) {
-    proc.kill();
-    rmSync(profileDir, { recursive: true, force: true });
-    throw new Error('Failed to connect to headless Chrome CDP');
-  }
-
-  const conn = new CdpConnection(wsUrl);
-  await conn.connect();
-  await conn.send('Target.setDiscoverTargets', { discover: true });
-
-  const sessionMap = new Map();
-  conn.on('Runtime.exceptionThrown', (params, sid) => {
-    const sess = sessionMap.get(sid);
-    if (sess) {
-      const desc = params?.exceptionDetails?.exception?.description || params?.exceptionDetails?.text || 'Uncaught exception';
-      sess.pageErrors.push(desc);
     }
-  });
+    try { rmSync(profileDir, { recursive: true, force: true }); } catch {}
+  };
 
-  async function listTargets() {
-    const { targetInfos } = await conn.send('Target.getTargets');
-    return targetInfos || [];
-  }
-
-  async function waitForTarget(predicate, timeoutMs = 8000, label = 'target') {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      const targets = await listTargets();
-      const found = targets.find(predicate);
-      if (found) return found;
+  try {
+    let wsUrl = null;
+    for (let i = 0; i < 60; i++) {
+      try {
+        const r = await fetch(`http://127.0.0.1:${port}/json/version`);
+        if (r.ok) {
+          const info = await r.json();
+          wsUrl = info.webSocketDebuggerUrl;
+          break;
+        }
+      } catch {}
       await delay(100);
     }
-    throw new Error(`Timeout waiting for target: ${label}`);
-  }
+    if (!wsUrl) throw new Error('Failed to connect to headless Chrome CDP');
 
-  async function attach(targetId) {
-    const { sessionId } = await conn.send('Target.attachToTarget', { targetId, flatten: true });
-    const sess = new CdpSession(conn, sessionId, targetId);
-    sessionMap.set(sessionId, sess);
-    await sess.send('Runtime.enable').catch(() => {});
-    await sess.send('Page.enable').catch(() => {});
-    return sess;
-  }
+    conn = new CdpConnection(wsUrl);
+    await conn.connect();
+    await conn.send('Target.setDiscoverTargets', { discover: true });
 
-  async function openUrl(url) {
-    const { targetId } = await conn.send('Target.createTarget', { url });
-    const sess = await attach(targetId);
-    await sess.waitFor('document.readyState === "complete"', { label: `open ${url}` });
-    return sess;
-  }
-
-  async function closeTarget(targetId) {
-    await conn.send('Target.closeTarget', { targetId }).catch(() => {});
-  }
-
-  // Load our MV3 unpacked extension via CDP Extensions.loadUnpacked (Chrome 137+ standard)
-  const { id: extensionId } = await conn.send('Extensions.loadUnpacked', { path: resolvedExtDir });
-
-  // Wait for THIS exact extension's Service Worker (avoiding built-in component extensions!)
-  const swUrl = `chrome-extension://${extensionId}/background.js`;
-  const swTarget = await waitForTarget(
-    (t) => t.type === 'service_worker' && t.url === swUrl,
-    10000,
-    `extension service worker ${swUrl}`
-  );
-  const worker = await attach(swTarget.targetId);
-  await worker.waitFor('typeof chrome !== "undefined" && Boolean(chrome.runtime?.id)', {
-    timeoutMs: 8000,
-    label: 'service worker chrome API ready',
-  });
-
-  return {
-    extensionId,
-    worker,
-    conn,
-    listTargets,
-    waitForTarget,
-    attach,
-    openUrl,
-    closeTarget,
-    async close() {
-      try { await conn.send('Browser.close', {}, undefined, 2500); } catch {}
-      conn.close();
-      if (proc.pid) {
-        if (process.platform === 'win32') {
-          try { execFileSync('taskkill', ['/F', '/T', '/PID', String(proc.pid)], { stdio: 'ignore' }); } catch {}
-        } else {
-          try { proc.kill('SIGKILL'); } catch {}
-        }
+    const sessionMap = new Map();
+    conn.on('Runtime.exceptionThrown', (params, sid) => {
+      const sess = sessionMap.get(sid);
+      if (sess) {
+        const desc = params?.exceptionDetails?.exception?.description || params?.exceptionDetails?.text || 'Uncaught exception';
+        sess.pageErrors.push(desc);
       }
-      await delay(200);
-      try { rmSync(profileDir, { recursive: true, force: true }); } catch {}
-    },
-  };
+    });
+
+    async function listTargets() {
+      const { targetInfos } = await conn.send('Target.getTargets');
+      return targetInfos || [];
+    }
+
+    async function waitForTarget(predicate, timeoutMs = 8000, label = 'target') {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        const targets = await listTargets();
+        const found = targets.find(predicate);
+        if (found) return found;
+        await delay(100);
+      }
+      throw new Error(`Timeout waiting for target: ${label}`);
+    }
+
+    async function attach(targetId) {
+      const { sessionId } = await conn.send('Target.attachToTarget', { targetId, flatten: true });
+      const sess = new CdpSession(conn, sessionId, targetId);
+      sessionMap.set(sessionId, sess);
+      await sess.send('Runtime.enable').catch(() => {});
+      await sess.send('Page.enable').catch(() => {});
+      return sess;
+    }
+
+    async function openUrl(url) {
+      const { targetId } = await conn.send('Target.createTarget', { url });
+      const sess = await attach(targetId);
+      await sess.waitFor('document.readyState === "complete"', { label: `open ${url}` });
+      return sess;
+    }
+
+    async function closeTarget(targetId) {
+      await conn.send('Target.closeTarget', { targetId }).catch(() => {});
+    }
+
+    // Load our MV3 unpacked extension via CDP Extensions.loadUnpacked (Chrome 137+ standard)
+    const { id: extensionId } = await conn.send('Extensions.loadUnpacked', { path: resolvedExtDir });
+
+    // Wait for THIS exact extension's Service Worker (avoiding built-in component extensions!)
+    const swUrl = `chrome-extension://${extensionId}/background.js`;
+    const swTarget = await waitForTarget(
+      (t) => t.type === 'service_worker' && t.url === swUrl,
+      10000,
+      `extension service worker ${swUrl}`
+    );
+    const worker = await attach(swTarget.targetId);
+    await worker.waitFor('typeof chrome !== "undefined" && Boolean(chrome.runtime?.id)', {
+      timeoutMs: 8000,
+      label: 'service worker chrome API ready',
+    });
+
+    return {
+      extensionId,
+      worker,
+      conn,
+      listTargets,
+      waitForTarget,
+      attach,
+      openUrl,
+      closeTarget,
+      async close() {
+        try { await conn.send('Browser.close', {}, undefined, 2500); } catch {}
+        conn.close();
+        if (proc.pid) {
+          if (process.platform === 'win32') {
+            try { execFileSync('taskkill', ['/F', '/T', '/PID', String(proc.pid)], { stdio: 'ignore' }); } catch {}
+          } else {
+            try { proc.kill('SIGKILL'); } catch {}
+          }
+        }
+        await delay(200);
+        try { rmSync(profileDir, { recursive: true, force: true }); } catch {}
+      },
+    };
+  } catch (err) {
+    cleanupOnError();
+    throw err;
+  }
 }

@@ -151,8 +151,12 @@ async function execOnTab(tab, func, args = []) {
   }
 }
 
+let inspectSeq = 0;
+
 async function inspectCurrentTab() {
+  const seq = ++inspectSeq;
   const tab = await getActiveTab();
+  if (seq !== inspectSeq) return tab?.url ? tab : null;
   const url = tab?.url || '';
   const privacy = checkUrlPrivacy(url, { mode: settings.privacyMode });
   const access = classifyPageAccess(tab, privacy);
@@ -371,7 +375,7 @@ chrome.runtime.onMessage.addListener((msg) => {
 });
 
 chrome.tabs.onActivated?.addListener(() => inspectCurrentTab());
-chrome.tabs.onUpdated?.addListener((_id, info) => { if (info.status === 'complete') inspectCurrentTab(); });
+chrome.tabs.onUpdated?.addListener((_id, info) => { if (info.status === 'complete' || info.url) inspectCurrentTab(); });
 
 inspectCurrentTab();
 balanceCtrl.refresh();
